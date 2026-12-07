@@ -5,3 +5,4 @@
 #include "ServiceOrder.hpp"
 #include "Material.hpp"
 #include "Work.hpp"
+#include "MaintenancePlan.hpp"

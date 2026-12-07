@@ -4,18 +4,20 @@
 #include "Material.hpp"
 #include "Work.hpp"
 #include <vector>
+#include <chrono>
 
 
 class ServiceOrder { 
     int orderId;
     std::vector<Material> materials;
     std::vector<Work> works;
+    int mileageAtVisit;
     bool isClosed = false;
 public:
     std::string customerName;
     std::string serviceType;
     int carId;
-
+    std::chrono::sys_days visitedDate;
     
 
     
@@ -66,16 +68,16 @@ public:
     }
 
 
-    ServiceOrder(int orderId, const std::string& customerName, const std::string& serviceType, int carId)
-        : orderId(orderId), customerName(customerName), serviceType(serviceType), carId(carId) {}
+    ServiceOrder(int orderId, const std::string& customerName, const std::string& serviceType, int carId, std::chrono::sys_days visitedDate, int mileageAtVisit = 0)
+        : orderId(orderId), customerName(customerName), serviceType(serviceType), carId(carId), visitedDate(visitedDate), mileageAtVisit(mileageAtVisit) {}
 
-    ServiceOrder() : orderId(0), customerName(""), serviceType(""), carId(0), isClosed(false) {}
+    ServiceOrder() : orderId(0), customerName(""), serviceType(""), carId(0), isClosed(false), visitedDate(std::chrono::sys_days{std::chrono::year{2024}/6/1}), mileageAtVisit(0) {}
 
-    ServiceOrder(const ServiceOrder& other)
-        : orderId(other.orderId), customerName(other.customerName), serviceType(other.serviceType), carId(other.carId), materials(other.materials), works(other.works), isClosed(other.isClosed) {}
+    ServiceOrder(const ServiceOrder&) = default;
 
     int getCarId() const { return carId; }
     int getOrderId() const { return orderId; }
+    int getMileageAtVisit() const { return mileageAtVisit; }
     std::string getCustomerName() const { return customerName; }
     std::string getServiceType() const { return serviceType; }
     int getStatus() const { return isClosed ? 1 : 0; }

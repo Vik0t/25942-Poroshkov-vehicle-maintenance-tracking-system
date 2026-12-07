@@ -2,38 +2,55 @@
 #include <iostream>
 
 int main() {
-      // Create an owner
+
     Owner owner(1, "John Doe", "123 Main St", "555-1234");
 
-    // Create a car
+  
     Car car1(1, 1, "12345", "Toyota", "Camry", 2020, 15000, 20000);
-
     Car car2(2, 1, "67890", "Honda", "Civic", 2019, 20000, 15000);
 
     std::vector<Car> cars = {car1, car2};
 
     std::vector<Car> ownerCars = Car::findCarsByOwner(cars, owner.getOwnerId());
+    const std::chrono::sys_days visitDate{std::chrono::year{2026}/12/7};
 
-    // Create a service order
-    ServiceOrder serviceOrder(1, owner.getOwnerName(), "Oil Change", car1  .getId());
+    
+    ServiceOrder serviceOrder(1, owner.getOwnerName(), "Oil Change",
+                          car1.getId(), visitDate, car1.mileage);
+    std::cout << "mileage at visit: " << serviceOrder.getMileageAtVisit() << '\n';
 
-    // Add work and materials to the service order
+    MaintenancePlan maintenancePlan(car1.getId(), "Oil Change", 21000, std::chrono::sys_days{std::chrono::year{2024}/6/1}); 
+    std::cout << "is maintenance due? " << maintenancePlan.isDue(car1.mileage, std::chrono::sys_days{std::chrono::year{2024}/6/1}) << '\n';
+
+    car1.mileage = 25000; 
+    std::cout << "is maintenance due after update? " << maintenancePlan.isDue(car1.mileage, std::chrono::sys_days{std::chrono::year{2024}/6/1}) << '\n';
+
+    maintenancePlan.isDue(car1.mileage, std::chrono::sys_days{std::chrono::year{2024}/6/1});
+
     Work work(1, "Oil Change", 50);
     Material material(1, "Engine Oil", 30);
     serviceOrder.addWork(work);
     serviceOrder.addMaterial(material);
 
-    // Close the service order
+
     serviceOrder.close();
 
-    for (const auto& car : ownerCars) {
-        std::cout << "Car ID: " << car.getId() << ", Plate Number: " << car.getPlateNumber() << std::endl;
-        ServiceOrder order(car.getId(), owner.getOwnerName(), "Oil Change", car.getId());
+    std::vector<ServiceOrder> orders{serviceOrder};
+
+    for (const Car& car : ownerCars) {
+        std::cout << car.vehicleBrand << " " << car.model << '\n';
+
+        std::vector<ServiceOrder> history = Car::findServiceHistory(orders, car.getId());
+
+        if (history.empty()) {
+            std::cout << "  Закрытых нарядов пока нет\n";
+        }
+
+        for (const ServiceOrder& order : history) {
+            std::cout << "  Наряд №" << order.getOrderId()
+                      << " — " << order.getServiceType() << '\n';
+        }
     }
-
-    std::vector<ServiceOrder> serviceOrders = Car::findServiceHistory({}, car1.getId());
-
-   
 
     return 0;
 }
