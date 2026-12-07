@@ -19,7 +19,7 @@ int main() {
                           car1.getId(), visitDate, car1.mileage);
     std::cout << "mileage at visit: " << serviceOrder.getMileageAtVisit() << '\n';
 
-    MaintenancePlan maintenancePlan(car1.getId(), "Oil Change", 21000, std::chrono::sys_days{std::chrono::year{2024}/6/1}); 
+    MaintenancePlan maintenancePlan(car1.getId(), "Oil Change", 21000, std::chrono::sys_days{std::chrono::year{2024}/6/1}, 1, 10000, std::chrono::days{365});
     std::cout << "is maintenance due? " << maintenancePlan.isDue(car1.mileage, std::chrono::sys_days{std::chrono::year{2024}/6/1}) << '\n';
 
     car1.mileage = 25000; 
@@ -34,6 +34,8 @@ int main() {
 
 
     serviceOrder.close();
+    maintenancePlan.updateAfterService(serviceOrder);
+    std::cout << "maintenance plan updated after service. new due mileage: " << maintenancePlan.getDueMileage() << '\n';
 
     std::vector<ServiceOrder> orders{serviceOrder};
 

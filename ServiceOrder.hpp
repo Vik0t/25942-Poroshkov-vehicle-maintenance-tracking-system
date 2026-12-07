@@ -19,6 +19,14 @@ public:
     int carId;
     std::chrono::sys_days visitedDate;
     
+    bool hasWork(int workId) const {
+        for (const auto& work : works) {
+            if (work.getWorkId() == workId) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     
     void addWork(Work work) {
