@@ -4,7 +4,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(SQLite3 REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
+add_executable(car_gui gui_main.cpp)
+target_link_libraries(car_gui PRIVATE car Qt6::Widgets)
 
 add_library(car CarManagement.hpp
     Car.cpp

@@ -366,9 +366,31 @@ void Database::saveServiceOrder(const ServiceOrder& order) {
             ++materialLine;
         }
 
-        if (sqlite3_exec(connection, "UPDATE Cars SET mileage = MAX(mileage, ?) WHERE id = ?; COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
-            throw std::runtime_error(sqlite3_errmsg(connection));
-        }
+        if (order.getStatus() == 1) {
+    const char* sql = "UPDATE Cars SET mileage = MAX(mileage, ?) WHERE id = ?";
+    sqlite3_stmt* stmt = nullptr;
+
+    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        throw std::runtime_error(sqlite3_errmsg(connection));
+    }
+
+    int result = sqlite3_bind_int(stmt, 1, order.getMileageAtVisit());
+    if (result == SQLITE_OK) {
+        result = sqlite3_bind_int(stmt, 2, order.getCarId());
+    }
+    if (result == SQLITE_OK) {
+        result = sqlite3_step(stmt);
+    }
+
+    sqlite3_finalize(stmt);
+    if (result != SQLITE_DONE) {
+        throw std::runtime_error(sqlite3_errstr(result));
+    }
+}
+
+if (sqlite3_exec(connection, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
+    throw std::runtime_error(sqlite3_errmsg(connection));
+}
     } catch (...) {
         sqlite3_exec(connection, "ROLLBACK", nullptr, nullptr, nullptr);
         throw;
