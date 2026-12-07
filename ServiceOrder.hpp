@@ -86,6 +86,8 @@ public:
     int getCarId() const { return carId; }
     int getOrderId() const { return orderId; }
     int getMileageAtVisit() const { return mileageAtVisit; }
+    const std::vector<Material>& getMaterials() const { return materials; }
+    const std::vector<Work>& getWorks() const { return works; }
     std::string getCustomerName() const { return customerName; }
     std::string getServiceType() const { return serviceType; }
     int getStatus() const { return isClosed ? 1 : 0; }

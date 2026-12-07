@@ -3,6 +3,9 @@ project(vehicle-maintenance-tracking-system)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+find_package(SQLite3 REQUIRED)
+
+
 add_library(car CarManagement.hpp
     Car.cpp
     Owner.hpp
@@ -15,6 +18,10 @@ add_library(car CarManagement.hpp
     Work.cpp
     MaintenancePlan.hpp
     MaintenancePlan.cpp)
+target_sources(car PRIVATE Database.cpp)
+target_include_directories(car PRIVATE ${SQLite3_INCLUDE_DIRS})
+target_link_libraries(car PRIVATE ${SQLite3_LIBRARIES})
+
 add_executable(car_demo main.cpp)
 target_link_libraries(car_demo car)
 target_compile_features(car PUBLIC cxx_std_20)
