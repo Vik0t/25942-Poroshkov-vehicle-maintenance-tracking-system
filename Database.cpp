@@ -366,7 +366,7 @@ void Database::saveServiceOrder(const ServiceOrder& order) {
             ++materialLine;
         }
 
-        if (sqlite3_exec(connection, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
+        if (sqlite3_exec(connection, "UPDATE Cars SET mileage = MAX(mileage, ?) WHERE id = ?; COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
             throw std::runtime_error(sqlite3_errmsg(connection));
         }
     } catch (...) {
@@ -464,7 +464,19 @@ void Database::loadOrderMaterials(ServiceOrder& order) const {
 
 void Database::saveMaintenancePlan(const MaintenancePlan& plan) {
     sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO MaintenancePlans (carId, workId, serviceType, dueMileage, dueDay, mileageInterval, timeIntervalDays) VALUES (?, ?, ?, ?, ?, ?, ?);";
+
+    const char* sql = R"sql(
+    INSERT INTO MaintenancePlans
+        (carId, workId, serviceType, dueMileage, dueDay, mileageInterval, timeIntervalDays)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (carId, workId) DO UPDATE SET
+        serviceType      = excluded.serviceType,
+        dueMileage       = excluded.dueMileage,
+        dueDay           = excluded.dueDay,
+        mileageInterval  = excluded.mileageInterval,
+        timeIntervalDays = excluded.timeIntervalDays;
+    )sql";
+
 
     if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
         throw std::runtime_error("Failed to prepare statement");

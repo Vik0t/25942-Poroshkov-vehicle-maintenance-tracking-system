@@ -56,12 +56,30 @@ int main() {
     if (!db.serviceOrderExists(serviceOrder.getOrderId())) {
         db.saveServiceOrder(serviceOrder);
         if (maintenancePlan.updateAfterService(serviceOrder)) {
+            std::cout << "maintenance plan updated after service. new due mileage: " << maintenancePlan.getDueMileage() << '\n';
+
             db.saveMaintenancePlan(maintenancePlan);
         }
     }
 
+    const std::chrono::sys_days secondVisitDate{std::chrono::year{2027}/12/7};
+    ServiceOrder serviceOrder2(2, owner.getOwnerName(), "Oil Change 2",
+                          car1.getId(), secondVisitDate, car1.mileage);
 
-    std::cout << "maintenance plan updated after service. new due mileage: " << maintenancePlan.getDueMileage() << '\n';
+    serviceOrder2.addWork(work);
+    serviceOrder2.addMaterial(material);
+    serviceOrder2.close();
+
+    if (!db.serviceOrderExists(serviceOrder2.getOrderId())) {
+        db.saveServiceOrder(serviceOrder2);
+        if (maintenancePlan.updateAfterService(serviceOrder2)) {
+            std::cout << "maintenance plan updated after service. new due mileage: " << maintenancePlan.getDueMileage() << '\n';
+
+            db.saveMaintenancePlan(maintenancePlan);
+        }
+    }
+    
+
 
     std::vector<ServiceOrder> orders{serviceOrder};
 
