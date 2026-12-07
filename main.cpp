@@ -30,10 +30,11 @@ int main() {
     std::vector<Car> ownerCars = db.findCarsByOwner(owner.getOwnerId());
     const std::chrono::sys_days visitDate{std::chrono::year{2026}/12/7};
 
-    
+   
     ServiceOrder serviceOrder(1, owner.getOwnerName(), "Oil Change",
                           car1.getId(), visitDate, car1.mileage);
-    
+  
+
     std::cout << "mileage at visit: " << serviceOrder.getMileageAtVisit() << '\n';
 
     MaintenancePlan maintenancePlan(car1.getId(), "Oil Change", 21000, std::chrono::sys_days{std::chrono::year{2024}/6/1}, 1, 10000, std::chrono::days{365});
@@ -50,9 +51,16 @@ int main() {
     serviceOrder.addMaterial(material);
 
   
+
     serviceOrder.close();
-    db.saveServiceOrder(serviceOrder);
-    maintenancePlan.updateAfterService(serviceOrder);
+    if (!db.serviceOrderExists(serviceOrder.getOrderId())) {
+        db.saveServiceOrder(serviceOrder);
+        if (maintenancePlan.updateAfterService(serviceOrder)) {
+            db.saveMaintenancePlan(maintenancePlan);
+        }
+    }
+
+
     std::cout << "maintenance plan updated after service. new due mileage: " << maintenancePlan.getDueMileage() << '\n';
 
     std::vector<ServiceOrder> orders{serviceOrder};
@@ -61,6 +69,16 @@ int main() {
         std::cout << car.vehicleBrand << " " << car.model << '\n';
 
         std::vector<ServiceOrder> history = db.findServiceHistory(car.getId());
+        std::vector<MaintenancePlan> plans = db.findMaintenancePlansByCar(car.getId());
+
+        if (plans.empty()) {
+            std::cout << "  нет планов\n";
+        }
+
+        for (const MaintenancePlan& plan : plans) {
+            std::cout << plan.getServiceType() << " — ТО при " << plan.getDueMileage()
+            << " км, " << std::format("{:%d.%m.%Y}", plan.getDueDate()) << '\n';
+        }
 
         if (history.empty()) {
             std::cout << "  Закрытых нарядов пока нет\n";

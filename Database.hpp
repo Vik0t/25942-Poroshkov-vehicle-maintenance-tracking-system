@@ -1,6 +1,7 @@
 #pragma once
 class Owner;
 class Car;
+class MaintenancePlan;
 class ServiceOrder;
 class Work;
 class Material;
@@ -35,7 +36,11 @@ public:
     std::vector<Car> findCarsByOwner(int ownerId) const;
 
     bool carExists(int carId) const;
+    bool serviceOrderExists(int orderId) const;
 
     void saveServiceOrder(const ServiceOrder& order);
     std::vector<ServiceOrder> findServiceHistory(int carId) const;
+
+    void saveMaintenancePlan(const MaintenancePlan& plan);
+    std::vector<MaintenancePlan> findMaintenancePlansByCar(int carId) const;
 };

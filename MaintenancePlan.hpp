@@ -41,6 +41,9 @@ class MaintenancePlan {
 
     int getDueMileage() const { return dueMileage; }
     int getMileageInterval() const { return mileageInterval; }
+    int getCarId() const { return carId; }
+    int getWorkId() const { return workId; }
+    std::string getServiceType() const { return serviceType; }
     std::chrono::days getTimeInterval() const { return timeInterval; }
     std::chrono::sys_days getDueDate() const { return dueDate; }
 };

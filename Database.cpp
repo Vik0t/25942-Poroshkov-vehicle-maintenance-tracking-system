@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include "Owner.hpp"
 #include "Car.hpp"
+#include "MaintenancePlan.hpp"
 
 Database::Database(const std::string& filename) {
     int result = sqlite3_open(filename.c_str(), &connection);
@@ -69,6 +70,18 @@ void Database::CreateTables() {
             materialName TEXT NOT NULL,
             materialCost INTEGER NOT NULL,
             PRIMARY KEY (orderId, lineNo)
+        );
+
+
+        CREATE TABLE IF NOT EXISTS MaintenancePlans (
+            carId INTEGER NOT NULL REFERENCES Cars(id),
+            workId INTEGER NOT NULL,
+            serviceType TEXT NOT NULL,
+            dueMileage INTEGER NOT NULL,
+            dueDay INTEGER NOT NULL,
+            mileageInterval INTEGER NOT NULL,
+            timeIntervalDays INTEGER NOT NULL,
+            PRIMARY KEY (carId, workId)
         );
         COMMIT;
     )sql";
@@ -161,6 +174,38 @@ std::vector<Car> Database::findCarsByOwner(int ownerId) const {
     return cars;
 }
 
+std::vector<MaintenancePlan> Database::findMaintenancePlansByCar(int carId) const {
+    sqlite3_stmt* stmt;
+
+    const char* sql = "SELECT carId, serviceType, dueMileage, dueDay, workId, mileageInterval, timeIntervalDays FROM MaintenancePlans WHERE carId = ?;";
+
+    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        throw std::runtime_error("Failed to prepare statement");
+    }
+
+    sqlite3_bind_int(stmt, 1, carId);
+
+    std::vector<MaintenancePlan> plans;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        int rowCarId = sqlite3_column_int(stmt, 0);
+        std::string serviceType(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
+        int dueMileage = sqlite3_column_int(stmt, 2);
+        auto dueDate = std::chrono::sys_days{std::chrono::days{sqlite3_column_int64(stmt, 3)}};
+        int workId = sqlite3_column_int(stmt, 4);
+        int mileageInterval = sqlite3_column_int(stmt, 5);
+        auto timeInterval = std::chrono::days{sqlite3_column_int64(stmt, 6)};
+
+        plans.emplace_back(rowCarId, serviceType, dueMileage, dueDate,
+            workId, mileageInterval, timeInterval);
+    }
+
+    if (sqlite3_finalize(stmt) != SQLITE_OK) {
+        throw std::runtime_error("Failed to finalize statement");
+    }
+
+    return plans;
+}
+
 void Database::addCar(const Car& car) {
     sqlite3_stmt* stmt;
     const char* sql = "INSERT INTO Cars (id, ownerId, plateNumber, brand, model, year, mileage, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
@@ -208,6 +253,30 @@ bool Database::carExists(int carId) const {
     }
     throw std::runtime_error(sqlite3_errstr(result));
 }
+
+bool Database::serviceOrderExists(int orderId) const {
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql = "SELECT 1 FROM ServiceOrders WHERE id = ?";
+
+    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        throw std::runtime_error(sqlite3_errmsg(connection));
+    }
+
+    int result = sqlite3_bind_int(stmt, 1, orderId);
+    if (result == SQLITE_OK) {
+        result = sqlite3_step(stmt);
+    }
+    sqlite3_finalize(stmt);
+
+    if (result == SQLITE_ROW) {
+        return true;
+    }
+    if (result == SQLITE_DONE) {
+        return false;
+    }
+    throw std::runtime_error(sqlite3_errstr(result));
+}
+
 
 void Database::insertOrderHeader(const ServiceOrder& order) {
     sqlite3_stmt* stmt;
@@ -391,3 +460,29 @@ void Database::loadOrderMaterials(ServiceOrder& order) const {
         throw std::runtime_error("Failed to finalize statement");
     }
 }
+
+
+void Database::saveMaintenancePlan(const MaintenancePlan& plan) {
+    sqlite3_stmt* stmt;
+    const char* sql = "INSERT INTO MaintenancePlans (carId, workId, serviceType, dueMileage, dueDay, mileageInterval, timeIntervalDays) VALUES (?, ?, ?, ?, ?, ?, ?);";
+
+    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        throw std::runtime_error("Failed to prepare statement");
+    }
+
+    sqlite3_bind_int(stmt, 1, plan.getCarId());
+    sqlite3_bind_int(stmt, 2, plan.getWorkId());
+    sqlite3_bind_text(stmt, 3, plan.getServiceType().c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 4, plan.getDueMileage());
+    sqlite3_bind_int(stmt, 5, static_cast<int>(plan.getDueDate().time_since_epoch().count()));
+    sqlite3_bind_int(stmt, 6, plan.getMileageInterval());
+    sqlite3_bind_int(stmt, 7, static_cast<int>(plan.getTimeInterval().count()));
+
+    if (sqlite3_step(stmt) != SQLITE_DONE) {
+        sqlite3_finalize(stmt);
+        throw std::runtime_error("Failed to execute statement");
+    }
+
+    sqlite3_finalize(stmt);
+}
+
