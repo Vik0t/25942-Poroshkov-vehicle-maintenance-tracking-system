@@ -36,17 +36,21 @@ int main(int argc, char* argv[]) {
     QPushButton addOwnerButton("Добавить владельца");
     QPushButton addCarButton("Добавить машину");
     QPushButton planButton("Задать план ТО");
+    QPushButton mileageButton("обновить пробег");
 
 
     rightColumn.addWidget(&ownerBox);
     rightColumn.addWidget(&addOwnerButton);
     rightColumn.addWidget(&addCarButton);
+    rightColumn.addWidget(&mileageButton);
     rightColumn.addWidget(&planButton);
     rightColumn.addWidget(&details);
     rightColumn.addWidget(&newOrderButton);
 
     layout.addWidget(&cars);
     layout.addLayout(&rightColumn, 1);
+
+       
 
    
 
@@ -149,12 +153,52 @@ int main(int argc, char* argv[]) {
                 "{} · {} км · {:%d.%m.%Y} · {}\n",
                 plan.getServiceType(), plan.getDueMileage(), plan.getDueDate(), status));
         }
-
+        text += QString::fromStdString(std::format(
+                "пробег: {} \n",
+                mileage));
         details.setText(text);
     };
     QObject::connect(&cars, &QListWidget::currentItemChanged,
                  &details, refreshCard);
+    
+     QObject::connect(&mileageButton, &QPushButton::clicked, &window, [&] {
+        auto* item = cars.currentItem();
+        if (!item) return;
 
+        const int carId = item->data(Qt::UserRole).toInt();
+        const int currentMileage = item->data(Qt::UserRole + 1).toInt();
+
+        QDialog dialog(&window);
+        dialog.setWindowTitle("Обновить пробег");
+        QFormLayout form(&dialog);
+
+        QLineEdit newMileage;
+        newMileage.setText(QString::number(currentMileage));
+        QPushButton saveButton("Сохранить");
+        form.addRow("Пробег, км", &newMileage);
+        form.addRow(&saveButton);
+
+        QObject::connect(&saveButton, &QPushButton::clicked, &dialog, [&] {
+            bool ok = false;
+            const int value = newMileage.text().trimmed().toInt(&ok);
+            if (!ok || value < 0) {
+                QMessageBox::warning(&dialog, "Пробег", "Введи целое число от нуля");
+                return;
+            }
+
+            try {
+                db.updateCarMileage(carId, value);
+                item->setData(Qt::UserRole + 1, value);
+                refreshCard(item);
+                dialog.accept();
+            } catch (const std::exception& e) {
+                QMessageBox::warning(&dialog, "Не удалось сохранить пробег",
+                                     QString::fromUtf8(e.what()));
+            }
+        });
+
+        dialog.exec();
+    });
     
 
     QObject::connect(&planButton, &QPushButton::clicked, &window, [&] {

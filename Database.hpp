@@ -36,6 +36,8 @@ public:
     void addCar(const Car& car);
     std::vector<Car> findCarsByOwner(int ownerId) const;
 
+    void updateCarMileage(int carId, int newMileage);
+
     bool carExists(int carId) const;
     bool serviceOrderExists(int orderId) const;
 

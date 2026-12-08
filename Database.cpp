@@ -579,3 +579,29 @@ std::vector<Owner> Database::findAllOwners() const {
 
     return owners;
 }
+
+void Database::updateCarMileage(int carId, int newMileage) {
+    const char* sql =
+        "UPDATE Cars SET mileage = ?1 WHERE id = ?2 AND mileage <= ?1";
+
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        throw std::runtime_error(sqlite3_errmsg(connection));
+    }
+
+    int result = sqlite3_bind_int(stmt, 1, newMileage);
+    if (result == SQLITE_OK) {
+        result = sqlite3_bind_int(stmt, 2, carId);
+    }
+    if (result == SQLITE_OK) {
+        result = sqlite3_step(stmt);
+    }
+    sqlite3_finalize(stmt);
+
+    if (result != SQLITE_DONE) {
+        throw std::runtime_error(sqlite3_errstr(result));
+    }
+    if (sqlite3_changes(connection) == 0) {
+        throw std::runtime_error("Машина не найдена или новый пробег меньше текущего");
+    }
+}
