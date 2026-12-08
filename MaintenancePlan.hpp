@@ -24,9 +24,7 @@ class MaintenancePlan {
 
     MaintenancePlan(const MaintenancePlan&) = default;
 
-    bool isDue(int currentMileage, std::chrono::sys_days today) const {
-        return currentMileage >= dueMileage || today >= dueDate;
-    }
+    bool isDue(int currentMileage, std::chrono::sys_days today) const;
 
     bool updateAfterService(const ServiceOrder& order) {
         if (order.getStatus() != 1 || order.getCarId() != carId || !order.hasWork(workId)) {

@@ -30,6 +30,7 @@ public:
 
     void CreateTables();
     int addOwner(const Owner& owner);
+    std::vector<Owner> findAllOwners() const;
 
     std::optional<Owner> findOwnerById(int ownerId) const;
     void addCar(const Car& car);

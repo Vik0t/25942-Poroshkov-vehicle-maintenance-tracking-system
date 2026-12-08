@@ -214,7 +214,7 @@ std::vector<MaintenancePlan> Database::findMaintenancePlansByCar(int carId) cons
 
 void Database::addCar(const Car& car) {
     sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO Cars (id, ownerId, plateNumber, brand, model, year, mileage, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
+    const char* sql = "INSERT INTO Cars (id, ownerId, plateNumber, brand, model, year, mileage, price) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?);";
 
     if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
         throw std::runtime_error("Failed to prepare statement");
@@ -554,3 +554,28 @@ void Database::saveMaintenancePlan(const MaintenancePlan& plan) {
     sqlite3_finalize(stmt);
 }
 
+std::vector<Owner> Database::findAllOwners() const {
+    sqlite3_stmt* stmt;
+    const char* sql = "SELECT id, name, COALESCE(address, ''), COALESCE(phone, '') FROM Owners ORDER BY name, id;";
+
+    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        throw std::runtime_error("Failed to prepare statement");
+    }
+
+   
+    std::vector<Owner> owners;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        int id = sqlite3_column_int(stmt, 0);
+        std::string name(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
+        std::string adress(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)));
+        std::string phone(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3)));
+
+        owners.emplace_back(id, name, adress, phone);
+    }
+
+    if (sqlite3_finalize(stmt) != SQLITE_OK) {
+        throw std::runtime_error("Failed to finalize statement");
+    }
+
+    return owners;
+}

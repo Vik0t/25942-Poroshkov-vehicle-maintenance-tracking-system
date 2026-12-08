@@ -15,7 +15,8 @@
 #include <vector>
 #include <QMessageBox>
 #include <algorithm>
-
+#include <QLineEdit>
+#include <limits>
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
@@ -31,20 +32,69 @@ int main(int argc, char* argv[]) {
 
     QPushButton newOrderButton("Оформить наряд");
     QVBoxLayout rightColumn;
+    QComboBox ownerBox;
+    QPushButton addOwnerButton("Добавить владельца");
+    QPushButton addCarButton("Добавить машину");
+    QPushButton planButton("Задать план ТО");
+
+
+    rightColumn.addWidget(&ownerBox);
+    rightColumn.addWidget(&addOwnerButton);
+    rightColumn.addWidget(&addCarButton);
+    rightColumn.addWidget(&planButton);
     rightColumn.addWidget(&details);
     rightColumn.addWidget(&newOrderButton);
 
     layout.addWidget(&cars);
     layout.addLayout(&rightColumn, 1);
 
-    for (const Car& car : db.findCarsByOwner(1)) {
-        auto* item = new QListWidgetItem(
-            QString::fromStdString(car.vehicleBrand + " " + car.model), &cars);
-        item->setData(Qt::UserRole, car.getId());
-        item->setData(Qt::UserRole + 1, car.mileage);
-        item->setData(Qt::UserRole + 2, car.getOwnerId());
-    }
+   
+
+    QObject::connect(&addOwnerButton, &QPushButton::clicked, &window, [&] {
+    QDialog dialog(&window);
+    dialog.setWindowTitle("Новый владелец");
+    QFormLayout form(&dialog);
+
+    QLineEdit name;
+    QLineEdit address;
+    QLineEdit phone;
+    QPushButton saveButton("Сохранить");
+
+    form.addRow("Имя", &name);
+    form.addRow("Адрес", &address);
+    form.addRow("Телефон", &phone);
+    form.addRow(&saveButton);
+
+    
+
+    QObject::connect(&saveButton, &QPushButton::clicked, &dialog, [&] {
+        const QString ownerName = name.text().trimmed();
+        if (ownerName.isEmpty()) {
+            QMessageBox::warning(&dialog, "Новый владелец", "Введи имя владельца");
+            name.setFocus();
+            return;
+        }
+    
+        try {
+            Owner owner(0, ownerName.toStdString(),
+                        address.text().trimmed().toStdString(),
+                        phone.text().trimmed().toStdString());
+        
+            const int ownerId = db.addOwner(owner);
+            ownerBox.addItem(ownerName, ownerId);
+            ownerBox.setCurrentIndex(ownerBox.count() - 1);
+            dialog.accept();
+        } catch (const std::exception& e) {
+            QMessageBox::warning(&dialog, "Не удалось сохранить владельца",
+                                 QString::fromUtf8(e.what()));
+        }
+    });
+
+    dialog.exec();
+    });
+
     auto refreshCard = [&](QListWidgetItem* item) {
+
   
         if (!item) {
             details.setText("Выбери автомобиль");
@@ -68,32 +118,108 @@ int main(int argc, char* argv[]) {
                 order.getMileageAtVisit(), order.getServiceType()));
         
         for (const Work& work : order.getWorks()) {
-    text += QString("  Работа: %1 — %2\n")
-        .arg(QString::fromStdString(work.workDescription))
-        .arg(work.workCost);
-}
-for (const Material& material : order.getMaterials()) {
-    text += QString("  Расходник: %1 — %2\n")
-        .arg(QString::fromStdString(material.materialName))
-        .arg(material.materialCost);
-}}
+            text += QString("  Работа: %1 — %2\n")
+            .arg(QString::fromStdString(work.workDescription))
+            .arg(work.workCost);
+        }
+
+        for (const Material& material : order.getMaterials()) {
+            text += QString("  Расходник: %1 — %2\n")
+                .arg(QString::fromStdString(material.materialName))
+                .arg(material.materialCost);
+        }}
 
         text += "\nПлановое ТО\n";
         if (plans.empty()) {
             text += "Плановых ТО пока нет";
         }
 
+                const int mileage = item->data(Qt::UserRole + 1).toInt();
+        const QDate date = QDate::currentDate();
+        const std::chrono::sys_days today{
+            std::chrono::year{date.year()} / date.month() / date.day()
+        };
+
         for (const MaintenancePlan& plan : plans) {
+            const char* status = plan.isDue(mileage, today)
+                ? "Срок ТО наступил"
+                : "По плану";
+
             text += QString::fromStdString(std::format(
-                "{} · {} км · {:%d.%m.%Y}\n",
-                plan.getServiceType(), plan.getDueMileage(), plan.getDueDate()));
-        }  
-                details.setText(text);
+                "{} · {} км · {:%d.%m.%Y} · {}\n",
+                plan.getServiceType(), plan.getDueMileage(), plan.getDueDate(), status));
+        }
+
+        details.setText(text);
     };
     QObject::connect(&cars, &QListWidget::currentItemChanged,
                  &details, refreshCard);
 
-  
+    
+
+    QObject::connect(&planButton, &QPushButton::clicked, &window, [&] {
+    auto* item = cars.currentItem();
+    if (!item) {
+        QMessageBox::information(&window, "План ТО", "Сначала выбери машину");
+        return;
+    }
+    const int carId = item->data(Qt::UserRole).toInt();
+
+    QDialog dialog(&window);
+    dialog.setWindowTitle("План ТО — " + item->text());
+    QFormLayout form(&dialog);
+
+    QComboBox work;
+    work.addItem("Замена масла", 1);
+    work.addItem("Замена фильтра салона", 2);
+
+    QSpinBox dueMileage, kmInterval, daysInterval;
+    dueMileage.setRange(0, 9'999'999);
+    dueMileage.setValue(item->data(Qt::UserRole + 1).toInt());
+
+    kmInterval.setRange(1, 1'000'000);
+    kmInterval.setValue(10'000);
+    daysInterval.setRange(1, 36'500);
+    daysInterval.setValue(365);
+
+    QDateEdit dueDate(QDate::currentDate().addDays(365));
+    dueDate.setCalendarPopup(true);
+    dueDate.setDisplayFormat("dd.MM.yyyy");
+
+    form.addRow("Работа", &work);
+    form.addRow("Следующее ТО на пробеге, км", &dueMileage);
+    form.addRow("Дата следующего ТО", &dueDate);
+    form.addRow("Интервал, км", &kmInterval);
+    form.addRow("Интервал, дней", &daysInterval);
+
+    QPushButton save("Сохранить план");
+    form.addRow(&save);
+
+    QObject::connect(&save, &QPushButton::clicked, &dialog, [&] {
+    const QDate date = dueDate.date();
+    const std::chrono::sys_days day{
+        std::chrono::year{date.year()} / date.month() / date.day()
+    };
+
+    MaintenancePlan plan(
+        carId, work.currentText().toStdString(),
+        dueMileage.value(), day, work.currentData().toInt(),
+        kmInterval.value(), std::chrono::days{daysInterval.value()}
+    );
+
+    try {
+        db.saveMaintenancePlan(plan);
+        dialog.accept();
+    } catch (const std::exception& e) {
+        QMessageBox::warning(&dialog, "Ошибка сохранения",
+                             QString::fromUtf8(e.what()));
+    }
+    });
+
+    if (dialog.exec() == QDialog::Accepted) {
+        refreshCard(item);
+    }
+    });
 
 
     QObject::connect(&newOrderButton, &QPushButton::clicked, &window, [&] {
@@ -217,12 +343,88 @@ for (const Material& material : order.getMaterials()) {
     });
 
 
-    
-    
-    
-    if (cars.count() > 0) {
-        cars.setCurrentRow(0);
+    auto reloadCars = [&] {
+    cars.clear();
+    if (ownerBox.currentIndex() < 0) return;
+
+    const int ownerId = ownerBox.currentData().toInt();
+    for (const Car& car : db.findCarsByOwner(ownerId)) {
+        auto* item = new QListWidgetItem(
+            QString::fromStdString(car.vehicleBrand + " " + car.model), &cars);
+        item->setData(Qt::UserRole, car.getId());
+        item->setData(Qt::UserRole + 1, car.mileage);
+        item->setData(Qt::UserRole + 2, car.getOwnerId());
     }
+
+    if (cars.count() > 0) cars.setCurrentRow(0);
+    else details.setText("У владельца пока нет машин");
+    };
+
+    QObject::connect(&ownerBox, &QComboBox::currentIndexChanged,
+                 &window, reloadCars);
+    
+    
+    QObject::connect(&addCarButton, &QPushButton::clicked, &window, [&] {
+    if (ownerBox.currentIndex() < 0) {
+        QMessageBox::information(&window, "Новая машина",
+                                 "Сначала добавь или выбери владельца");
+        return;
+    }
+    const int ownerId = ownerBox.currentData().toInt();
+
+    QDialog dialog(&window);
+    dialog.setWindowTitle("Новая машина — " + ownerBox.currentText());
+    QFormLayout form(&dialog);
+
+    QLineEdit plate, brand, model;
+    QSpinBox year, mileage, price;
+    year.setRange(1, 9999);
+    year.setValue(QDate::currentDate().year());
+    mileage.setRange(0, 9'999'999);
+    price.setRange(0, std::numeric_limits<int>::max());
+
+    form.addRow("Госномер", &plate);
+    form.addRow("Марка", &brand);
+    form.addRow("Модель", &model);
+    form.addRow("Год", &year);
+    form.addRow("Пробег, км", &mileage);
+    form.addRow("Цена", &price);
+
+    QPushButton save("Сохранить");
+    form.addRow(&save);
+
+    QObject::connect(&save, &QPushButton::clicked, &dialog, [&] {
+        const QString number = plate.text().trimmed();
+        const QString make = brand.text().trimmed();
+        const QString carModel = model.text().trimmed();
+
+        if (number.isEmpty() || make.isEmpty() || carModel.isEmpty()) {
+            QMessageBox::warning(&dialog, "Новая машина",
+                                 "Введи госномер, марку и модель");
+            return;
+        }
+
+        try {
+            Car car(0, ownerId, number.toStdString(), make.toStdString(),
+                    carModel.toStdString(), year.value(), mileage.value(), price.value());
+            db.addCar(car);
+            dialog.accept();
+        } catch (const std::exception& e) {
+            QMessageBox::warning(&dialog, "Не удалось сохранить машину",
+                                 QString::fromUtf8(e.what()));
+        }
+    });
+
+    if (dialog.exec() == QDialog::Accepted) {
+        reloadCars();
+    }
+    });
+
+    for (const Owner& owner : db.findAllOwners()) {
+    ownerBox.addItem(QString::fromStdString(owner.getOwnerName()),
+                     owner.getOwnerId());
+    }
+
     window.show();
     return app.exec();
 }
