@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include "Owner.hpp"
 #include "Car.hpp"
+#include <utility>
 #include "MaintenancePlan.hpp"
 
 Database::Database(const std::string& filename) {
@@ -96,9 +97,9 @@ void Database::CreateTables() {
     }
 }
 
-void Database::addOwner(const Owner& owner) {
+int Database::addOwner(const Owner& owner) {
     sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO Owners (id, name, address, phone) VALUES (?, ?, ?, ?);";
+    const char* sql = "INSERT INTO Owners (id, name, address, phone) VALUES (NULLIF(?, 0), ?, ?, ?);";
 
     if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
         throw std::runtime_error("Failed to prepare statement");
@@ -115,6 +116,11 @@ void Database::addOwner(const Owner& owner) {
     }
 
     sqlite3_finalize(stmt);
+    const auto id = sqlite3_last_insert_rowid(connection);
+    if (!std::in_range<int>(id)) {
+        throw std::overflow_error("Owner ID is out of range");
+    }
+    return static_cast<int>(id);
 }
 
 std::optional<Owner> Database::findOwnerById(int ownerId) const {
@@ -280,7 +286,7 @@ bool Database::serviceOrderExists(int orderId) const {
 
 void Database::insertOrderHeader(const ServiceOrder& order) {
     sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO ServiceOrders (id, carId, customerName, serviceType, visitedDay, mileageAtVisit, isClosed) VALUES (?, ?, ?, ?, ?, ?, ?);";
+    const char* sql = "INSERT INTO ServiceOrders (id, carId, customerName, serviceType, visitedDay, mileageAtVisit, isClosed) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?);";
 
     if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
         throw std::runtime_error("Failed to prepare statement");
@@ -351,18 +357,24 @@ void Database::saveServiceOrder(const ServiceOrder& order) {
         throw std::runtime_error(sqlite3_errmsg(connection));
     }
 
+    
     try {
         insertOrderHeader(order);
 
+        const auto rowId = sqlite3_last_insert_rowid(connection);
+        if (!std::in_range<int>(rowId)) {
+            throw std::overflow_error("Service order ID is out of range");
+        }
+        const int savedId = static_cast<int>(rowId);
         int workLine = 1;
         for (const Work& work : order.getWorks()) {
-            insertOrderWork(order.getOrderId(), workLine, work);
+            insertOrderWork(savedId, workLine, work);
             ++workLine;
         }
 
         int materialLine = 1;
         for (const Material& material : order.getMaterials()) {
-            insertOrderMaterial(order.getOrderId(), materialLine, material);
+            insertOrderMaterial(savedId, materialLine, material);
             ++materialLine;
         }
 
@@ -386,6 +398,28 @@ void Database::saveServiceOrder(const ServiceOrder& order) {
     if (result != SQLITE_DONE) {
         throw std::runtime_error(sqlite3_errstr(result));
     }
+    auto plans = findMaintenancePlansByCar(order.getCarId());
+const auto history = findServiceHistory(order.getCarId());
+
+for (auto& plan : plans) {
+    const int workId = plan.getWorkId();
+    if (!order.hasWork(workId)) continue;
+
+    const ServiceOrder* latest = &order;
+    for (const auto& visit : history) {
+        if (!visit.hasWork(workId)) continue;
+
+        if (visit.visitedDate > latest->visitedDate ||
+            (visit.visitedDate == latest->visitedDate &&
+             visit.getMileageAtVisit() > latest->getMileageAtVisit())) {
+            latest = &visit;
+        }
+    }
+
+    if (plan.updateAfterService(*latest)) {
+        saveMaintenancePlan(plan);
+    }
+}
 }
 
 if (sqlite3_exec(connection, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) {
@@ -399,7 +433,7 @@ if (sqlite3_exec(connection, "COMMIT", nullptr, nullptr, nullptr) != SQLITE_OK) 
 
 std::vector<ServiceOrder> Database::findServiceHistory(int carId) const {
     sqlite3_stmt* stmt;
-    const char* sql = "SELECT id, carId, customerName, serviceType, visitedDay, mileageAtVisit, isClosed FROM ServiceOrders WHERE carId = ? AND isClosed = 1;";
+    const char* sql = "SELECT id, carId, customerName, serviceType, visitedDay, mileageAtVisit, isClosed FROM ServiceOrders WHERE carId = ? AND isClosed = 1 ORDER BY visitedDay, mileageAtVisit, id;";
 
     if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
         throw std::runtime_error("Failed to prepare statement");

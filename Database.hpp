@@ -29,7 +29,7 @@ public:
     Database& operator=(const Database&) = delete;
 
     void CreateTables();
-    void addOwner(const Owner& owner);
+    int addOwner(const Owner& owner);
 
     std::optional<Owner> findOwnerById(int ownerId) const;
     void addCar(const Car& car);
