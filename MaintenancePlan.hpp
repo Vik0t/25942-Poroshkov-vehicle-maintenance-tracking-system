@@ -32,7 +32,7 @@ class MaintenancePlan {
         }
 
         dueMileage = order.getMileageAtVisit() + mileageInterval;
-        dueDate = order.visitedDate + timeInterval;
+        dueDate = order.getVisitedDate() + timeInterval;
 
         return true;
     }

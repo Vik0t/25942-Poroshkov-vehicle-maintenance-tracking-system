@@ -118,7 +118,7 @@ int main(int argc, char* argv[]) {
         for (const ServiceOrder& order : history) {
             text += QString::fromStdString(std::format(
                 "№{} · {:%d.%m.%Y} · {} км · {}\n",
-                order.getOrderId(), order.visitedDate,
+                order.getOrderId(), order.getVisitedDate(),
                 order.getMileageAtVisit(), order.getServiceType()));
         
         for (const Work& work : order.getWorks()) {

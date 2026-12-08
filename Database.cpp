@@ -296,7 +296,7 @@ void Database::insertOrderHeader(const ServiceOrder& order) {
     sqlite3_bind_int(stmt, 2, order.getCarId());
     sqlite3_bind_text(stmt, 3, order.getCustomerName().c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 4, order.getServiceType().c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 5, static_cast<int>(order.visitedDate.time_since_epoch().count()));
+    sqlite3_bind_int(stmt, 5, static_cast<int>(order.getVisitedDate().time_since_epoch().count()));
     sqlite3_bind_int(stmt, 6, order.getMileageAtVisit());
     sqlite3_bind_int(stmt, 7, order.getStatus());
 
@@ -409,8 +409,8 @@ for (auto& plan : plans) {
     for (const auto& visit : history) {
         if (!visit.hasWork(workId)) continue;
 
-        if (visit.visitedDate > latest->visitedDate ||
-            (visit.visitedDate == latest->visitedDate &&
+        if (visit.getVisitedDate() > latest->getVisitedDate() ||
+            (visit.getVisitedDate() == latest->getVisitedDate() &&
              visit.getMileageAtVisit() > latest->getMileageAtVisit())) {
             latest = &visit;
         }

@@ -9,6 +9,8 @@
 
 class ServiceOrder { 
     int orderId;
+    int carId;
+    std::chrono::sys_days visitedDate;
     std::vector<Material> materials;
     std::vector<Work> works;
     int mileageAtVisit;
@@ -16,8 +18,7 @@ class ServiceOrder {
 public:
     std::string customerName;
     std::string serviceType;
-    int carId;
-    std::chrono::sys_days visitedDate;
+    
     
     bool hasWork(int workId) const {
         for (const auto& work : works) {
@@ -91,4 +92,5 @@ public:
     std::string getCustomerName() const { return customerName; }
     std::string getServiceType() const { return serviceType; }
     int getStatus() const { return isClosed ? 1 : 0; }
+    std::chrono::sys_days getVisitedDate() const { return visitedDate; }
 };
