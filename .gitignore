@@ -1,4 +1,18 @@
-/build
-/build-gui
-.vscode
+# Local CMake builds and IDE settings
+/build/
+/build-*/
+/cmake-build-*/
+CMakeUserPresets.json
+CMakeLists.txt.user*
+.vscode/
+
+# Local SQLite databases and journals
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Finder metadata and temporary document locks
+.DS_Store
+~$*.docx
+.~lock.*#

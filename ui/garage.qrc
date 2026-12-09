@@ -1,0 +1,27 @@
+<RCC>
+    <qresource prefix="/garage">
+        <file alias="garage.jpg">assets/garage.jpg</file>
+        <file alias="cars/crown.webp">assets/cars/crown.webp</file>
+        <file alias="cars/camry.webp">assets/cars/camry.webp</file>
+        <file alias="cars/civic.webp">assets/cars/civic.webp</file>
+        <file alias="cars/accord.webp">assets/cars/accord.webp</file>
+        <file alias="cars/generic.webp">assets/cars/generic.webp</file>
+        <file alias="cars/rio.webp">assets/cars/rio.webp</file>
+        <file alias="cars/logan.webp">assets/cars/logan.webp</file>
+        <file alias="cars/golf.webp">assets/cars/golf.webp</file>
+        <file alias="cars/bmw.webp">assets/cars/bmw.webp</file>
+        <file alias="cars/nissan.webp">assets/cars/nissan.webp</file>
+        <file alias="cars/mazda.webp">assets/cars/mazda.webp</file>
+        <file alias="cars/lexus.webp">assets/cars/lexus.webp</file>
+        <file alias="cars/ford.webp">assets/cars/ford.webp</file>
+        <file alias="cars/audi.webp">assets/cars/audi.webp</file>
+        <file alias="cars/subaru.webp">assets/cars/subaru.webp</file>
+        <file alias="cars/lada.webp">assets/cars/lada.webp</file>
+        <file alias="cars/skoda.webp">assets/cars/skoda.webp</file>
+        <file alias="cars/hyundai.webp">assets/cars/hyundai.webp</file>
+        <file alias="cars/chevrolet.webp">assets/cars/chevrolet.webp</file>
+        <file alias="Exo2-Italic.ttf">assets/Exo2-Italic.ttf</file>
+        <file alias="OFL.txt">assets/OFL.txt</file>
+        <file>garage.qss</file>
+    </qresource>
+</RCC>

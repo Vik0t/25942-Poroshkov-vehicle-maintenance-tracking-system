@@ -33,7 +33,7 @@ public:
     std::vector<Owner> findAllOwners() const;
 
     std::optional<Owner> findOwnerById(int ownerId) const;
-    void addCar(const Car& car);
+    int addCar(const Car& car);
     std::vector<Car> findCarsByOwner(int ownerId) const;
 
     void updateCarMileage(int carId, int newMileage);

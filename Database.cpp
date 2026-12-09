@@ -212,7 +212,7 @@ std::vector<MaintenancePlan> Database::findMaintenancePlansByCar(int carId) cons
     return plans;
 }
 
-void Database::addCar(const Car& car) {
+int Database::addCar(const Car& car) {
     sqlite3_stmt* stmt;
     const char* sql = "INSERT INTO Cars (id, ownerId, plateNumber, brand, model, year, mileage, price) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?);";
 
@@ -235,6 +235,11 @@ void Database::addCar(const Car& car) {
     }
 
     sqlite3_finalize(stmt);
+    const auto id = sqlite3_last_insert_rowid(connection);
+    if (!std::in_range<int>(id)) {
+        throw std::overflow_error("Car ID is out of range");
+    }
+    return static_cast<int>(id);
 }
 
 bool Database::carExists(int carId) const {

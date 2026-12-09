@@ -6,7 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(SQLite3 REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
-add_executable(car_gui gui_main.cpp)
+add_executable(car_gui gui_main.cpp ui/GarageWindow.cpp ui/GarageDialogs.cpp ui/GarageArtwork.cpp ui/garage.qrc)
+set_target_properties(car_gui PROPERTIES AUTORCC ON)
 target_link_libraries(car_gui PRIVATE car Qt6::Widgets)
 
 add_library(car CarManagement.hpp
