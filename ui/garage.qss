@@ -20,8 +20,34 @@ QPushButton:disabled { color: #898590; background: #28272e; border-color: #4f4b5
 QPushButton#primary { color: #222619; font: italic bold 18px "Exo 2"; padding: 6px 20px; border: 1px solid #e8f8aa;
     background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #e8f6b6,stop:0.49 #d0e692,stop:0.51 #b8d17b,stop:1 #cee498); }
 QPushButton#primary:disabled { color:#aaa6ad; background:#343039; border-color:#65606a; }
-QComboBox { min-height: 19px; padding-right: 20px; }
+QPushButton#editLink { font: italic 600 14px "Exo 2"; color:#deefa4; background:transparent;
+    border:1px solid transparent; padding:1px 5px; min-height:18px; }
+QPushButton#editLink:hover, QPushButton#editLink:focus { border-color:#bfd282; background:#393e2f; }
+QPushButton#editLink:disabled { color:#8d8995; }
+QPushButton#save { padding:6px 16px; background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #e7f6b6,stop:1 #bacf7b);
+    color:#25291b; border:1px solid #e8f8aa; }
+QPushButton#save:disabled { background:#35323c; border-color:#565360; color:#aaa6ad; }
+QPushButton#primary:hover, QPushButton#save:hover { background:#e4f6a8; }
+QPushButton#primary:pressed, QPushButton#save:pressed { background:#b3ca75; }
+QPushButton#save:focus, QPushButton#primary:focus { border:1px solid white; }
+QLabel#orderTotal { font:italic bold 19px "Exo 2"; color:#e4f3af; }
+QLabel#formHint { font-size:13px; color:#f1d3ab; }
+QComboBox { min-height: 19px; padding-right: 20px; combobox-popup: 0; }
 QComboBox QAbstractItemView, QCalendarWidget QAbstractItemView { background: #24212b; color:#efeff2; selection-background-color:#4c5140; selection-color:#f4ffda; }
+QComboBox QFrame { background:#24212b; border:1px solid #797584; }
+QComboBox QAbstractItemView { border:0; outline:0; }
+QComboBox QAbstractItemView::item { min-height:24px; padding:2px 6px; }
+QComboBox QAbstractItemView::item:selected { background:#4c5838; color:#f4ffda; }
+QCalendarWidget QWidget#qt_calendar_navigationbar { background:#393640; }
+QCalendarWidget QToolButton { background:#393640; color:#f0f3db; border:0; padding:4px; font-weight:bold; }
+QCalendarWidget QToolButton:hover { background:#55505e; }
+QCalendarWidget QToolButton#qt_calendar_prevmonth, QCalendarWidget QToolButton#qt_calendar_nextmonth {
+    background:#cedc9e; padding:2px; margin:4px; }
+QCalendarWidget QToolButton#qt_calendar_prevmonth:hover, QCalendarWidget QToolButton#qt_calendar_nextmonth:hover {
+    background:#e9fbb4; }
+QCalendarWidget QMenu { background:#24212b; color:#efeff2; }
+QCalendarWidget QMenu::item:selected { background:#535e3b; }
+QCalendarWidget QAbstractItemView { selection-background-color:#d6e998; selection-color:#191b16; }
 QTabWidget::pane { border: 2px solid #77717d; background:#201e26; top:-1px; }
 QTabBar::tab { background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #4b4652,stop:1 #292630); border:1px solid #706977; color:#d5d1da; padding:8px 20px; font:italic bold 16px "Exo 2"; }
 QTabBar::tab:selected { border:1px solid #cadc91; background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #5c6249,stop:0.5 #383f30,stop:1 #484c3b); color:#eaf8b3; }
@@ -37,8 +63,14 @@ QLabel#detailKey { color:#cbc7d0; } QLabel#detailValue, QLabel#visitMeta { font:
 QPushButton#lastVisit { text-align:left; font-size:14px; background:#292630; color:#dbd8df; }
 QLabel#vehicleCaption { background:rgba(28,25,34,190); color:#d6d7cb; font-size:12px; padding:3px 8px; }
 QDialog, QMessageBox { background:#26232c; }
+QTableWidget { background:#1b1921; alternate-background-color:#222029; border:1px solid #58535f;
+    selection-background-color:#485036; selection-color:#f7ffe5; }
+QTableWidget::item { padding:1px 3px; }
+QHeaderView::section { color:#e7e5ed; background:#35313c; padding:7px 6px; border:0; border-bottom:1px solid #787180; font-weight:bold; }
+QToolTip { color:#f3f4ea; background:#26232c; border:1px solid #777380; padding:5px; }
 QDialog QLineEdit, QDialog QSpinBox, QDialog QDateEdit, QDialog QListWidget { background:#19181f; border:1px solid #68616e; padding:4px; color:#f5f4f1; selection-background-color:#53613b; selection-color:#fff; }
 QDialog QSpinBox, QDialog QDateEdit { padding-right:17px; }
+QDialog QLineEdit:focus, QDialog QSpinBox:focus, QDialog QDateEdit:focus, QDialog QListWidget:focus { border-color:#deef9d; }
 QScrollBar:vertical { width:9px; background:#201d26; }
 QScrollBar::handle:vertical { background:#736c7b; min-height:18px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0px; }

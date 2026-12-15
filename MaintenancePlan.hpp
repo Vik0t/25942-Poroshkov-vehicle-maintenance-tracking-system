@@ -1,4 +1,8 @@
+#pragma once
+
 #include <chrono>
+#include <limits>
+#include <stdexcept>
 #include "ServiceOrder.hpp"
 
 class MaintenancePlan {
@@ -10,7 +14,7 @@ class MaintenancePlan {
     int mileageInterval;
     std::chrono::days timeInterval;
 
-    public:
+public:
 
     MaintenancePlan(int carId, std::string serviceType, int dueMileage, std::chrono::sys_days dueDate, int workId, int mileageInterval, std::chrono::days timeInterval) {
         this->carId = carId;
@@ -22,8 +26,6 @@ class MaintenancePlan {
         this->timeInterval = timeInterval;
     }
 
-    MaintenancePlan(const MaintenancePlan&) = default;
-
     bool isDue(int currentMileage, std::chrono::sys_days today) const;
 
     bool updateAfterService(const ServiceOrder& order) {
@@ -31,6 +33,9 @@ class MaintenancePlan {
             return false;
         }
 
+        if (mileageInterval < 0 || order.getMileageAtVisit() > std::numeric_limits<int>::max() - mileageInterval) {
+            throw std::overflow_error("Пробег следующего ТО слишком велик. Проверьте пробег и интервал.");
+        }
         dueMileage = order.getMileageAtVisit() + mileageInterval;
         dueDate = order.getVisitedDate() + timeInterval;
 

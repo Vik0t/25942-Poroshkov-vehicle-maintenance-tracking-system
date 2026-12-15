@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdexcept>
 #include <string>
 #include "Material.hpp"
 #include "Work.hpp"
@@ -7,8 +8,10 @@
 #include <chrono>
 
 
-class ServiceOrder { 
+class ServiceOrder {
     int orderId;
+    std::string customerName;
+    std::string serviceType;
     int carId;
     std::chrono::sys_days visitedDate;
     std::vector<Material> materials;
@@ -16,10 +19,6 @@ class ServiceOrder {
     int mileageAtVisit;
     bool isClosed = false;
 public:
-    std::string customerName;
-    std::string serviceType;
-    
-    
     bool hasWork(int workId) const {
         for (const auto& work : works) {
             if (work.getWorkId() == workId) {
@@ -29,7 +28,6 @@ public:
         return false;
     }
 
-    
     void addWork(Work work) {
         if (isClosed) {
             throw std::runtime_error("Cannot add work to a closed service order.");
@@ -80,7 +78,7 @@ public:
     ServiceOrder(int orderId, const std::string& customerName, const std::string& serviceType, int carId, std::chrono::sys_days visitedDate, int mileageAtVisit = 0)
         : orderId(orderId), customerName(customerName), serviceType(serviceType), carId(carId), visitedDate(visitedDate), mileageAtVisit(mileageAtVisit) {}
 
-    ServiceOrder() : orderId(0), customerName(""), serviceType(""), carId(0), isClosed(false), visitedDate(std::chrono::sys_days{std::chrono::year{2024}/6/1}), mileageAtVisit(0) {}
+    ServiceOrder() : ServiceOrder(0, "", "", 0, std::chrono::sys_days{std::chrono::year{2024}/6/1}) {}
 
     ServiceOrder(const ServiceOrder&) = default;
 

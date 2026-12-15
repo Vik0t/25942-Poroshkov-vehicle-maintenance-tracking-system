@@ -1,10 +1,15 @@
 # Local CMake builds and IDE settings
 /build/
 /build-*/
+/docs/
 /cmake-build-*/
 CMakeUserPresets.json
 CMakeLists.txt.user*
 .vscode/
+
+# Local reference photos, not used by garage.qrc
+/ui/assets/camry.jpg
+/ui/assets/civic.jpg
 
 # Local SQLite databases and journals
 *.db

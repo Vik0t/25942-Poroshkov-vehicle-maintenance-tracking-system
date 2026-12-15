@@ -2,8 +2,12 @@
 #include "GarageArtwork.hpp"
 
 #include <QDate>
+#include <QDialog>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QIcon>
+#include <QLineEdit>
 #include <QLinearGradient>
 #include <QLocale>
 #include <QMessageBox>
@@ -12,11 +16,44 @@
 #include <QResizeEvent>
 #include <QScreen>
 #include <QSignalBlocker>
+#include <QStylePainter>
 #include <QTabBar>
+#include <QTableWidget>
 #include <QVBoxLayout>
 #include <QtWidgets/qdrawutil.h>
 #include <algorithm>
 #include <format>
+
+void GarageComboBox::paintEvent(QPaintEvent* event) {
+    QStyleOptionComboBox option;
+    initStyleOption(&option);
+    if (option.currentText.isEmpty()) {
+        QComboBox::paintEvent(event);
+        return;
+    }
+    const auto textRect = style()->subControlRect(QStyle::CC_ComboBox, &option,
+                                                   QStyle::SC_ComboBoxEditField, this);
+    const int available = textRect.width() - 6;
+    const int split = option.currentText.lastIndexOf(" · ");
+    if (objectName() == "cars" && split > 0) {
+        const auto plate = option.currentText.mid(split);
+        const int room = available - fontMetrics().horizontalAdvance(plate);
+        option.currentText = room > 24
+            ? fontMetrics().elidedText(option.currentText.left(split), Qt::ElideRight, room) + plate
+            : fontMetrics().elidedText(plate.mid(3), Qt::ElideRight, available);
+    } else {
+        option.currentText = fontMetrics().elidedText(option.currentText, Qt::ElideRight, available);
+    }
+    QStylePainter painter(this);
+    painter.drawComplexControl(QStyle::CC_ComboBox, option);
+    painter.drawControl(QStyle::CE_ComboBoxLabel, option);
+}
+
+void GarageComboBox::showPopup() {
+    const int limit = screen()->availableGeometry().width() - 48;
+    view()->setMinimumWidth(std::min(view()->sizeHintForColumn(0) + 32, limit));
+    QComboBox::showPopup();
+}
 
 namespace {
 QString distanceText(qint64 km) {
@@ -26,6 +63,11 @@ QString distanceText(qint64 km) {
 
 QString dayText(std::chrono::sys_days date) {
     return QString::fromStdString(std::format("{:%d.%m.%Y}", date));
+}
+
+std::chrono::sys_days currentDay() {
+    const QDate now = QDate::currentDate();
+    return std::chrono::sys_days{std::chrono::year{now.year()} / now.month() / now.day()};
 }
 
 QLabel* label(const QString& text, const QString& name) {
@@ -48,25 +90,37 @@ QVBoxLayout* card(QVBoxLayout* page) {
     auto* frame = new QFrame;
     frame->setObjectName("serviceCard");
     auto* layout = new QVBoxLayout(frame);
-    layout->setContentsMargins(15, 14, 15, 14);
-    layout->setSpacing(7);
+    layout->setContentsMargins(14, 10, 14, 10);
+    layout->setSpacing(5);
     page->addWidget(frame);
     return layout;
 }
 
+enum Priority { Due, Soon, Later };
+
+Priority priority(const MaintenancePlan& plan, int mileage, std::chrono::sys_days today) {
+    if (plan.isDue(mileage, today)) return Due;
+    if (plan.getDueMileage() - mileage <= 500 || plan.getDueDate() <= today + std::chrono::days{14})
+        return Soon;
+    return Later;
+}
+
 void showPlans(QVBoxLayout* page, const std::vector<MaintenancePlan>& plans, int mileage) {
-    const QDate now = QDate::currentDate();
-    const std::chrono::sys_days today{std::chrono::year{now.year()} / now.month() / now.day()};
+    const auto today = currentDay();
     if (plans.empty()) {
         page->addWidget(label("Плановых ТО пока нет", "sectionTitle"));
         page->addWidget(label("Задайте работу, пробег и дату следующего обслуживания.", "detailKey"));
     }
     for (const auto& plan : plans) {
         auto* layout = card(page);
-        const bool due = plan.isDue(mileage, today);
-        QString status = "По плану";
-        if (due) status = today >= plan.getDueDate() ? "Срок ТО наступил по дате" : "Срок ТО наступил по пробегу";
-        layout->addWidget(label(status, due ? "due" : "onTime"));
+        const auto state = priority(plan, mileage, today);
+        QString status = state == Soon ? "По плану · скоро ТО" : "По плану";
+        if (state == Due) {
+            if (today < plan.getDueDate()) status = "Срок ТО наступил по пробегу";
+            else if (mileage < plan.getDueMileage()) status = "Срок ТО наступил по дате";
+            else status = "Срок ТО наступил по дате и пробегу";
+        }
+        layout->addWidget(label(status, state == Due ? "due" : "onTime"));
         layout->addWidget(label(QString::fromStdString(plan.getServiceType()), "sectionTitle"));
 
         const qint64 left = qint64(plan.getDueMileage()) - mileage;
@@ -76,7 +130,7 @@ void showPlans(QVBoxLayout* page, const std::vector<MaintenancePlan>& plans, int
             auto* readout = new QFrame;
             readout->setObjectName("distanceDisplay");
             auto* digits = new QVBoxLayout(readout);
-            digits->setContentsMargins(11, 7, 11, 8);
+            digits->setContentsMargins(11, 4, 11, 5);
             digits->setSpacing(1);
             digits->addWidget(label(left > 0 ? "Осталось по пробегу" : "Превышение пробега", "eyebrow"));
             digits->addWidget(label(distanceText(left > 0 ? left : -left), "remaining"));
@@ -119,19 +173,29 @@ QVBoxLayout* replacePage(QScrollArea& scroll) {
     auto* page = new QWidget;
     page->setObjectName("scrollPage");
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(4, 5, 4, 5);
+    layout->setContentsMargins(4, 3, 4, 3);
     layout->setSpacing(9);
     layout->setSizeConstraint(QLayout::SetMinAndMaxSize);
     scroll.setWidget(page);
     return layout;
 }
 
-void setupSelector(QHBoxLayout* header, const QString& title, QComboBox& combo, QPushButton& add) {
+void setupSelector(QHBoxLayout* header, const QString& title, QComboBox& combo,
+                   QPushButton& add, QPushButton& edit) {
     auto* block = new QVBoxLayout;
-    block->setSpacing(3);
+    block->setSpacing(1);
+    auto* heading = new QHBoxLayout;
+    heading->setSpacing(6);
     auto* caption = label(title, "headerCaption");
+    caption->setWordWrap(false);
     caption->setBuddy(&combo);
-    block->addWidget(caption);
+    edit.setObjectName("editLink");
+    edit.setCursor(Qt::PointingHandCursor);
+    edit.setToolTip(edit.accessibleName());
+    heading->addWidget(caption);
+    heading->addWidget(&edit);
+    heading->addStretch();
+    block->addLayout(heading);
     auto* controls = new QHBoxLayout;
     controls->setSpacing(4);
     combo.setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -146,7 +210,7 @@ void setupSelector(QHBoxLayout* header, const QString& title, QComboBox& combo, 
 }
 
 GarageWindow::GarageWindow(Database& database) : db(database) {
-    setWindowTitle("Журнал СТО — обслуживание автомобилей");
+    setWindowTitle("Журнал СТО - обслуживание автомобилей");
     setMinimumSize(680, 440);
     const QSize available = screen()->availableGeometry().size();
     resize(QSize(1280, 720).boundedTo(available * 0.94));
@@ -157,12 +221,22 @@ GarageWindow::GarageWindow(Database& database) : db(database) {
     auto* bar = new QFrame;
     bar->setObjectName("header");
     auto* top = new QHBoxLayout(bar);
-    top->setContentsMargins(23, 10, 23, 12);
-    top->setSpacing(14);
-    auto* brand = new QLabel("<span style='color:#d5eb92'>///</span> ЖУРНАЛ СТО");
-    brand->setObjectName("brand");
-    top->addWidget(brand);
+    top->setContentsMargins(16, 7, 16, 10);
+    top->setSpacing(11);
+    auto* identity = new QHBoxLayout;
+    identity->setSpacing(6);
+    auto* wheel = new QLabel;
+    wheel->setFixedSize(40, 40);
+    wheel->setPixmap(windowIcon().pixmap(160, 160));
+    wheel->setScaledContents(true);
+    identity->addWidget(wheel);
+    brand.setObjectName("brand");
+    identity->addWidget(&brand);
+    top->addLayout(identity);
     top->addStretch(1);
+    auto* allPlans = new QPushButton("Все планы");
+    top->addWidget(allPlans, 0, Qt::AlignBottom);
+    connect(allPlans, &QPushButton::clicked, this, &GarageWindow::showSchedule);
     owners.setObjectName("owners");
     cars.setObjectName("cars");
     owners.setAccessibleName("Владелец");
@@ -173,8 +247,10 @@ GarageWindow::GarageWindow(Database& database) : db(database) {
     addOwnerButton.setAccessibleName(addOwnerButton.toolTip());
     addCarButton.setToolTip("Добавить машину");
     addCarButton.setAccessibleName(addCarButton.toolTip());
-    setupSelector(top, "Владелец", owners, addOwnerButton);
-    setupSelector(top, "Автомобиль", cars, addCarButton);
+    editOwnerButton.setAccessibleName("Изменить владельца");
+    editCarButton.setAccessibleName("Изменить автомобиль");
+    setupSelector(top, "Владелец", owners, addOwnerButton, editOwnerButton);
+    setupSelector(top, "Автомобиль", cars, addCarButton, editCarButton);
     root->addWidget(bar);
 
     auto* middle = new QHBoxLayout;
@@ -187,7 +263,7 @@ GarageWindow::GarageWindow(Database& database) : db(database) {
     auto* planTab = new QWidget;
     planTab->setObjectName("planTab");
     auto* planLayout = new QVBoxLayout(planTab);
-    planLayout->setContentsMargins(9, 9, 9, 9);
+    planLayout->setContentsMargins(8, 6, 8, 8);
     planLayout->setSpacing(5);
     for (auto* page : {&plansPage, &historyPage}) {
         page->setWidgetResizable(true);
@@ -211,8 +287,8 @@ GarageWindow::GarageWindow(Database& database) : db(database) {
     auto* footer = new QFrame;
     footer->setObjectName("footer");
     auto* bottom = new QHBoxLayout(footer);
-    bottom->setContentsMargins(23, 10, 23, 10);
-    bottom->setSpacing(12);
+    bottom->setContentsMargins(16, 10, 16, 10);
+    bottom->setSpacing(10);
     bottom->addWidget(label("Одометр", "headerCaption"));
     odometer.setObjectName("odometer");
     bottom->addWidget(&odometer);
@@ -225,23 +301,36 @@ GarageWindow::GarageWindow(Database& database) : db(database) {
     connect(&owners, &QComboBox::currentIndexChanged, this, [this] { reloadCars(); });
     connect(&cars, &QComboBox::currentIndexChanged, this, [this] { refreshCard(); });
     connect(&lastVisitButton, &QPushButton::clicked, this, [this] { sections.setCurrentIndex(1); });
-    connect(&addOwnerButton, &QPushButton::clicked, this, &GarageWindow::addOwner);
-    connect(&addCarButton, &QPushButton::clicked, this, &GarageWindow::addCar);
+    connect(&addOwnerButton, &QPushButton::clicked, this, [this] { ownerDialog(false); });
+    connect(&editOwnerButton, &QPushButton::clicked, this, [this] { ownerDialog(true); });
+    connect(&addCarButton, &QPushButton::clicked, this, [this] { carDialog(false); });
+    connect(&editCarButton, &QPushButton::clicked, this, [this] { carDialog(true); });
     connect(&firstEntryButton, &QPushButton::clicked, this, [this] {
-        if (owners.count()) addCar();
-        else addOwner();
+        if (owners.count()) carDialog(false);
+        else ownerDialog(false);
     });
     connect(&mileageButton, &QPushButton::clicked, this, &GarageWindow::updateMileage);
     connect(&planButton, &QPushButton::clicked, this, &GarageWindow::editPlan);
     connect(&orderButton, &QPushButton::clicked, this, &GarageWindow::createOrder);
+    reloadOwners();
+}
+
+void GarageWindow::reloadOwners(int selectedId, int carId) {
+    const auto list = db.findAllOwners();
     {
         const QSignalBlocker block(owners);
-        for (const auto& owner : db.findAllOwners()) {
-            owners.addItem(QString::fromStdString(owner.getOwnerName()), owner.getOwnerId());
+        owners.clear();
+        for (const auto& owner : list) {
+            const QString name = QString::fromStdString(owner.getOwnerName());
+            QStringList details{name};
+            if (!owner.ownerPhone.empty()) details << QString::fromStdString(owner.ownerPhone);
+            if (!owner.ownerAddress.empty()) details << QString::fromStdString(owner.ownerAddress);
+            owners.addItem(name, owner.getOwnerId());
+            owners.setItemData(owners.count() - 1, details.join('\n'), Qt::ToolTipRole);
         }
-        if (owners.count()) owners.setCurrentIndex(0);
+        if (owners.count()) owners.setCurrentIndex(std::max(0, owners.findData(selectedId)));
     }
-    reloadCars();
+    reloadCars(carId);
 }
 
 const Car* GarageWindow::currentCar() const {
@@ -250,6 +339,7 @@ const Car* GarageWindow::currentCar() const {
 }
 
 void GarageWindow::reloadCars(int selectId) {
+    owners.setToolTip(owners.currentData(Qt::ToolTipRole).toString());
     {
         const QSignalBlocker block(cars);
         cars.clear();
@@ -263,6 +353,7 @@ void GarageWindow::reloadCars(int selectId) {
             for (const Car& car : ownerCars) {
                 const QString title = QString::fromStdString(car.vehicleBrand + " " + car.model);
                 cars.addItem(title + " · " + QString::fromStdString(car.plateNumber), car.getId());
+                cars.setItemData(cars.count() - 1, cars.itemText(cars.count() - 1), Qt::ToolTipRole);
             }
         }
         if (cars.count()) cars.setCurrentIndex(std::max(0, cars.findData(selectId)));
@@ -272,7 +363,10 @@ void GarageWindow::reloadCars(int selectId) {
 
 void GarageWindow::refreshCard() {
     const Car* car = currentCar();
+    cars.setToolTip(cars.currentText());
     addCarButton.setEnabled(owners.currentIndex() >= 0);
+    editOwnerButton.setEnabled(owners.currentIndex() >= 0);
+    editCarButton.setEnabled(car != nullptr);
     for (auto* button : {&orderButton, &mileageButton, &planButton}) button->setEnabled(car != nullptr);
     make = car ? QString::fromStdString(car->vehicleBrand).toUpper() : QString();
     model = car ? QString::fromStdString(car->model).toUpper() : QStringLiteral("ГАРАЖ");
@@ -321,10 +415,122 @@ void GarageWindow::refreshCard() {
     update();
 }
 
+void GarageWindow::showSchedule() {
+    std::vector<ScheduledService> entries;
+    try {
+        entries = db.findAllServices();
+    } catch (const std::exception& e) {
+        QMessageBox::warning(this, "Не удалось загрузить планы", QString::fromUtf8(e.what()));
+        return;
+    }
+    if (entries.empty()) {
+        QMessageBox::information(this, "Все планы", "Выберите автомобиль и задайте первый план ТО.");
+        return;
+    }
+
+    const auto today = currentDay();
+    auto urgency = [today](const ScheduledService& entry) {
+        return priority(entry.plan, entry.mileage, today);
+    };
+    std::stable_sort(entries.begin(), entries.end(), [&](const auto& a, const auto& b) {
+        return urgency(a) < urgency(b);
+    });
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Все планы ТО");
+    dialog.setMinimumWidth(650);
+    dialog.resize(QSize(1010, 435).boundedTo(screen()->availableGeometry().size() * 0.94));
+    QVBoxLayout layout(&dialog);
+    layout.setContentsMargins(18, 16, 18, 16);
+    layout.setSpacing(12);
+    QLineEdit search;
+    search.setPlaceholderText("Поиск по номеру, машине, владельцу или работе");
+    search.setClearButtonEnabled(true);
+    layout.addWidget(&search);
+
+    QTableWidget table(static_cast<int>(entries.size()), 6);
+    table.setHorizontalHeaderLabels({"Статус", "Автомобиль", "Владелец", "Работа", "Пробег ТО", "Дата ТО"});
+    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table.setSelectionBehavior(QAbstractItemView::SelectRows);
+    table.setSelectionMode(QAbstractItemView::SingleSelection);
+    table.setWordWrap(true);
+    table.verticalHeader()->hide();
+    table.verticalHeader()->setMinimumSectionSize(56);
+    table.verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table.horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    table.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table.horizontalHeader()->setMinimumSectionSize(78);
+    table.horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    table.horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table.horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    table.setAlternatingRowColors(true);
+    table.setShowGrid(false);
+    for (int row = 0; row < table.rowCount(); ++row) {
+        const auto& entry = entries[row];
+        const auto state = urgency(entry);
+        auto* status = new QTableWidgetItem("По плану");
+        if (state == Due) {
+            status->setText("Пора на ТО");
+            status->setForeground(QColor("#ffb392"));
+        } else if (state == Soon) {
+            status->setText("Скоро");
+            status->setForeground(QColor("#e2f1a0"));
+        }
+        table.setItem(row, 0, status);
+        QString carLabel = QString::fromStdString(entry.car);
+        carLabel.replace(" · ", "\n");
+        const QStringList values{carLabel, QString::fromStdString(entry.ownerName),
+                                 QString::fromStdString(entry.plan.getServiceType()),
+                                 distanceText(entry.plan.getDueMileage()), dayText(entry.plan.getDueDate())};
+        for (int col = 0; col < values.size(); ++col) {
+            auto* cell = new QTableWidgetItem(values[col]);
+            cell->setToolTip(values[col]);
+            table.setItem(row, col + 1, cell);
+        }
+    }
+    layout.addWidget(&table);
+    auto* actions = new QHBoxLayout;
+    const QString legend = "Скоро — осталось до 500 км или 14 дней";
+    auto* hint = label(legend, "detailKey");
+    actions->addWidget(hint, 1);
+    QPushButton open("Открыть карточку");
+    open.setObjectName("primary");
+    open.setDefault(true);
+    actions->addWidget(&open);
+    layout.addLayout(actions);
+    table.selectRow(0);
+    connect(&search, &QLineEdit::textChanged, &dialog, [&](const QString& text) {
+        int first = -1;
+        const auto filter = text.trimmed();
+        for (int row = 0; row < table.rowCount(); ++row) {
+            const bool matches = table.item(row, 1)->text().simplified().contains(filter, Qt::CaseInsensitive)
+                || table.item(row, 2)->text().contains(filter, Qt::CaseInsensitive)
+                || table.item(row, 3)->text().contains(filter, Qt::CaseInsensitive);
+            table.setRowHidden(row, !matches);
+            if (matches && first < 0) first = row;
+        }
+        open.setEnabled(first >= 0);
+        hint->setText(first < 0 ? "Совпадений нет" : legend);
+        if (first >= 0) table.selectRow(first);
+    });
+    connect(&open, &QPushButton::clicked, &dialog, &QDialog::accept);
+    connect(&table, &QTableWidget::cellDoubleClicked, &dialog, &QDialog::accept);
+    if (dialog.exec() != QDialog::Accepted || table.currentRow() < 0) return;
+
+    const auto& selected = entries[table.currentRow()];
+    {
+        const QSignalBlocker block(owners);
+        owners.setCurrentIndex(owners.findData(selected.ownerId));
+    }
+    reloadCars(selected.plan.getCarId());
+    sections.setCurrentIndex(0);
+}
+
 void GarageWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    owners.setFixedWidth(std::clamp(width()/7, 108, 195));
-    cars.setFixedWidth(std::clamp(width()/5, 154, 256));
+    brand.setText(width() < 840 ? "СТО" : "ЖУРНАЛ СТО");
+    owners.setFixedWidth(std::clamp(width()/5, 144, 272));
+    cars.setFixedWidth(std::clamp(width()/4, 195, 340));
     sections.setFixedWidth(std::clamp(width() / 3, 305, 465));
     sections.setFixedHeight(std::clamp(height() - 155, 245, 401));
 }
