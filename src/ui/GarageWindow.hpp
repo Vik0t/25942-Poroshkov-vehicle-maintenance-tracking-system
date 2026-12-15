@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../CarManagement.hpp"
+#include "CarManagement.hpp"
 
 #include <QComboBox>
 #include <QLabel>

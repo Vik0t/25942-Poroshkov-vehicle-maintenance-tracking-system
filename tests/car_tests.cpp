@@ -1,5 +1,4 @@
 #include "CarManagement.hpp"
-#include "MaintenancePlan.hpp"
 
 #include <QProcess>
 #include <QTemporaryDir>
@@ -41,28 +40,34 @@ void seed(Database& db) {
 }
 
 void checkClosed(ServiceOrder& order) {
+    check(order.isClosed(), "Order is still open");
     expectError([&] { order.close(); });
     expectError([&] { order.addWork(Work(2, "Filter", 20)); });
     expectError([&] { order.removeWork(1); });
     expectError([&] { order.addMaterial(Material(2, "Filter", 15)); });
     expectError([&] { order.removeMaterial(1); });
-    check(order.getWorks().size() == 1 && order.getWorks()[0].workCost == 50, "Changed work");
-    check(order.getMaterials().size() == 1 && order.getMaterials()[0].materialCost == 30, "Changed material");
+    check(order.getWorks().size() == 1 && order.getWorks()[0].getCost() == 50, "Changed work");
+    check(order.getMaterials().size() == 1 && order.getMaterials()[0].getCost() == 30, "Changed material");
 }
 
 void orders(const std::string& path) {
     {
         Database db(path);
         seed(db);
-        ServiceOrder empty;
+        check(db.carExists(1) && !db.carExists(2), "Car lookup");
+        check(!db.serviceOrderExists(1), "Unexpected order");
+        ServiceOrder empty(0, "John", "Service", 1, visit, 29900);
         expectError([&] { empty.close(); });
+        check(!empty.isClosed(), "Empty order was closed");
         auto order = oil(31000);
         checkClosed(order);
         db.saveServiceOrder(order);
     }
     Database db(path);
+    check(db.serviceOrderExists(1), "Order not found after restart");
     auto history = db.findServiceHistory(1);
     check(history.size() == 1, "Missing saved order");
+    check(history.front().getVisitedDate() == visit, "Visit date changed after restart");
     checkClosed(history.front());
 }
 
@@ -106,12 +111,12 @@ void history(const std::string& path) {
     }
     Database db(path);
     const auto updated = db.findOwnerById(1);
-    check(updated && updated->getOwnerName() == "Иван" && updated->ownerAddress == "Адрес"
-          && updated->ownerPhone == "+7 000" && db.findAllOwners().size() == 1, "Owner edit");
+    check(updated && updated->getOwnerName() == "Иван" && updated->getOwnerAddress() == "Адрес"
+          && updated->getOwnerPhone() == "+7 000" && db.findAllOwners().size() == 1, "Owner edit");
     const auto cars = db.findCarsByOwner(1);
     check(cars.size() == 1 && cars[0].getId() == 1 && cars[0].getPlateNumber() == "А001"
-          && cars[0].vehicleBrand == "Honda" && cars[0].model == "Civic Sport"
-          && cars[0].year == 2020 && cars[0].mileage == 36000 && cars[0].price == 555, "Car edit");
+          && cars[0].getBrand() == "Honda" && cars[0].getModel() == "Civic Sport"
+          && cars[0].getYear() == 2020 && cars[0].getMileage() == 36000 && cars[0].getPrice() == 555, "Car edit");
     const int owner = db.addOwner(Owner(0, "Анна", "", ""));
     const int other = db.addCar(Car(0, owner, "B", "Kia", "Rio", 2019, 10000, 0));
     check(db.findCarsByOwner(owner).at(0).getId() == other, "Wrong owner");
@@ -157,14 +162,14 @@ void rollback(const std::string& path) {
     }
     Database db(path);
     checkOrderRows(path, 0);
-    check(db.findCarsByOwner(1).at(0).mileage == 29900, "Odometer escaped rollback");
+    check(db.findCarsByOwner(1).at(0).getMileage() == 29900, "Odometer escaped rollback");
     const auto plan = db.findMaintenancePlansByCar(1).at(0);
     check(plan.getDueMileage() == 30000 && plan.getDueDate() == visit, "Plan escaped rollback");
     runSql(path, "DROP TRIGGER stop");
     db.saveServiceOrder(oil(31000));
     checkOrderRows(path, 1);
     const auto next = db.findMaintenancePlansByCar(1).at(0);
-    check(db.findCarsByOwner(1).at(0).mileage == 31000 && next.getDueMileage() == 41000 &&
+    check(db.findCarsByOwner(1).at(0).getMileage() == 31000 && next.getDueMileage() == 41000 &&
           next.getDueDate() == visit + days{365}, "Retry failed");
 }
 
@@ -189,7 +194,7 @@ void catalog(const std::string& path) {
     check(works.size() == 3 && works.back().id == workId && works.back().defaultCost == 600, "Work catalog");
     check(materials.size() == 3 && materials.back().id == materialId && materials.back().name == "Паста", "Material catalog");
     const auto history = db.findServiceHistory(1);
-    check(history.at(0).getWorks().at(0).workCost == 550, "Visit price replaced by catalog price");
+    check(history.at(0).getWorks().at(0).getCost() == 550, "Visit price replaced by catalog price");
 }
 
 void schedule(Database& db) {
@@ -221,7 +226,7 @@ void demo(const QString& dir, const char* program) {
         process.start(QString::fromLocal8Bit(program), QStringList{});
         check(process.waitForFinished() && process.exitCode() == 0, "Demo failed");
     }
-    check(live.findServiceHistory(1).empty() && live.findCarsByOwner(1).at(0).mileage == 10000,
+    check(live.findServiceHistory(1).empty() && live.findCarsByOwner(1).at(0).getMileage() == 10000,
           "Demo changed live car");
     Database sample((dir + "/demo.db").toStdString());
     check(sample.findServiceHistory(1).size() == 2 && sample.findServiceHistory(2).empty(), "Demo duplicates");

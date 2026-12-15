@@ -1,12 +1,12 @@
 #pragma once
-#include "MaintenancePlan.hpp"
 
-class Owner;
-class Car;
-#include <string>
+#include "domain/Car.hpp"
+#include "domain/MaintenancePlan.hpp"
+#include "domain/Owner.hpp"
+
 #include <optional>
+#include <string>
 #include <vector>
-
 
 struct sqlite3;
 
@@ -29,7 +29,7 @@ struct ScheduledService {
 class Database {
     sqlite3* connection = nullptr;
 
-    void insertOrderHeader(const ServiceOrder& order);
+    int insertOrderHeader(const ServiceOrder& order);
     void insertOrderWork(int orderId, int lineNo, const Work& work);
     void insertOrderMaterial(int orderId, int lineNo, const Material& material);
     void updateAfterVisit(const ServiceOrder& order, int savedId);
@@ -51,17 +51,15 @@ public:
     int addOwner(const Owner& owner);
     void updateOwner(const Owner& owner);
     std::vector<Owner> findAllOwners() const;
-
     std::optional<Owner> findOwnerById(int ownerId) const;
+
     int addCar(const Car& car);
     void updateCar(const Car& car);
     std::vector<Car> findCarsByOwner(int ownerId) const;
-
     void updateCarMileage(int carId, int newMileage);
-
     bool carExists(int carId) const;
-    bool serviceOrderExists(int orderId) const;
 
+    bool serviceOrderExists(int orderId) const;
     void saveServiceOrder(const ServiceOrder& order);
     std::vector<ServiceOrder> findServiceHistory(int carId) const;
 

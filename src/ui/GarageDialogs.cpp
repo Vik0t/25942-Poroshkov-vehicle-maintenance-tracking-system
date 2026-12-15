@@ -193,8 +193,8 @@ void GarageWindow::ownerDialog(bool editing) {
                 return;
             }
             name.setText(QString::fromStdString(owner->getOwnerName()));
-            address.setText(QString::fromStdString(owner->ownerAddress));
-            phone.setText(QString::fromStdString(owner->ownerPhone));
+            address.setText(QString::fromStdString(owner->getOwnerAddress()));
+            phone.setText(QString::fromStdString(owner->getOwnerPhone()));
         } catch (const std::exception& e) {
             QMessageBox::warning(this, "Не удалось открыть карточку", QString::fromUtf8(e.what()));
             return;
@@ -244,11 +244,11 @@ void GarageWindow::carDialog(bool editing) {
     price.setRange(0, std::numeric_limits<int>::max());
     if (car) {
         plate.setText(QString::fromStdString(car->getPlateNumber()));
-        brand.setText(QString::fromStdString(car->vehicleBrand));
-        modelField.setText(QString::fromStdString(car->model));
-        year.setValue(car->year);
-        mileage.setValue(car->mileage);
-        price.setValue(car->price);
+        brand.setText(QString::fromStdString(car->getBrand()));
+        modelField.setText(QString::fromStdString(car->getModel()));
+        year.setValue(car->getYear());
+        mileage.setValue(car->getMileage());
+        price.setValue(car->getPrice());
     }
     form.addRow("Госномер", &plate);
     form.addRow("Марка", &brand);
@@ -277,9 +277,9 @@ void GarageWindow::carDialog(bool editing) {
     auto validate = [&] {
         const bool missing = plate.text().trimmed().isEmpty() || brand.text().trimmed().isEmpty()
                              || modelField.text().trimmed().isEmpty();
-        const bool lower = car && mileage.value() < car->mileage;
+        const bool lower = car && mileage.value() < car->getMileage();
         save.setEnabled(!missing && !lower);
-        if (lower) hint.setText(QString("Пробег нельзя уменьшить. Сейчас на одометре %1 км.").arg(car->mileage));
+        if (lower) hint.setText(QString("Пробег нельзя уменьшить. Сейчас на одометре %1 км.").arg(car->getMileage()));
         else if (missing) hint.setText("Укажите госномер, марку и модель.");
         else if (editing && owner.currentData().toInt() != oldOwnerId)
             hint.setText("История и планы останутся у машины. В закрытых нарядах сохранится имя заказчика.");
@@ -321,7 +321,7 @@ void GarageWindow::updateMileage() {
     dialog.setWindowTitle("Обновить пробег");
     QFormLayout form(&dialog);
     setupForm(form, 390);
-    QLineEdit mileage(QString::number(car->mileage));
+    QLineEdit mileage(QString::number(car->getMileage()));
     mileage.selectAll();
     QPushButton save("Сохранить");
     form.addRow("Пробег, км", &mileage);
@@ -329,13 +329,13 @@ void GarageWindow::updateMileage() {
     hint.setObjectName("formHint");
     form.addRow(&hint);
     addFormActions(form, save);
-    int value = car->mileage;
+    int value = car->getMileage();
     connect(&mileage, &QLineEdit::textChanged, &dialog, [&](const QString& text) {
         bool valid = false;
         value = text.simplified().remove(' ').toInt(&valid);
-        save.setEnabled(valid && value >= car->mileage);
+        save.setEnabled(valid && value >= car->getMileage());
         if (!valid || value < 0) hint.setText("Введите целое число от нуля.");
-        else if (value < car->mileage) hint.setText("Пробег нельзя уменьшить.");
+        else if (value < car->getMileage()) hint.setText("Пробег нельзя уменьшить.");
         else hint.clear();
     });
     connect(&save, &QPushButton::clicked, &dialog, [&] {
@@ -370,7 +370,7 @@ void GarageWindow::editPlan() {
         return;
     }
     auto fill = [&] {
-        dueMileage.setValue(car->mileage);
+        dueMileage.setValue(car->getMileage());
         dueDate.setDate(QDate::currentDate().addDays(365));
         kmInterval.setValue(10000);
         daysInterval.setValue(365);
@@ -421,7 +421,7 @@ void GarageWindow::createOrder() {
     setupDate(date);
     QSpinBox mileage, workCost, materialCost;
     mileage.setRange(0, std::numeric_limits<int>::max());
-    mileage.setValue(car->mileage);
+    mileage.setValue(car->getMileage());
     mileage.setSuffix(" км");
     GarageComboBox work, material;
     QPushButton addWork("Добавить работу"), addMaterial("Добавить материал"), save("Сохранить наряд");
@@ -445,8 +445,8 @@ void GarageWindow::createOrder() {
     addFormActions(form, save, &total);
     auto updateTotal = [&] {
         qint64 sum = 0;
-        for (const auto& entry : works) sum += entry.workCost;
-        for (const auto& entry : materials) sum += entry.materialCost;
+        for (const auto& entry : works) sum += entry.getCost();
+        for (const auto& entry : materials) sum += entry.getCost();
         total.setText("Итого  " + QLocale(QLocale::Russian, QLocale::Russia).toString(sum));
         save.setEnabled(!works.empty());
         save.setToolTip(works.empty() ? "Сначала добавьте работу" : "");

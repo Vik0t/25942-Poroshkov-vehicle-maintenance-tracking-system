@@ -15,21 +15,16 @@ class MaintenancePlan {
     std::chrono::days timeInterval;
 
 public:
-
-    MaintenancePlan(int carId, std::string serviceType, int dueMileage, std::chrono::sys_days dueDate, int workId, int mileageInterval, std::chrono::days timeInterval) {
-        this->carId = carId;
-        this->serviceType = serviceType;
-        this->dueMileage = dueMileage;
-        this->dueDate = dueDate;
-        this->workId = workId;
-        this->mileageInterval = mileageInterval;
-        this->timeInterval = timeInterval;
-    }
+    MaintenancePlan(int carId, const std::string& serviceType, int dueMileage,
+                    std::chrono::sys_days dueDate, int workId, int mileageInterval,
+                    std::chrono::days timeInterval)
+        : carId(carId), serviceType(serviceType), dueMileage(dueMileage), dueDate(dueDate),
+          workId(workId), mileageInterval(mileageInterval), timeInterval(timeInterval) {}
 
     bool isDue(int currentMileage, std::chrono::sys_days today) const;
 
     bool updateAfterService(const ServiceOrder& order) {
-        if (order.getStatus() != 1 || order.getCarId() != carId || !order.hasWork(workId)) {
+        if (!order.isClosed() || order.getCarId() != carId || !order.hasWork(workId)) {
             return false;
         }
 
@@ -46,7 +41,7 @@ public:
     int getMileageInterval() const { return mileageInterval; }
     int getCarId() const { return carId; }
     int getWorkId() const { return workId; }
-    std::string getServiceType() const { return serviceType; }
+    const std::string& getServiceType() const { return serviceType; }
     std::chrono::days getTimeInterval() const { return timeInterval; }
     std::chrono::sys_days getDueDate() const { return dueDate; }
 };

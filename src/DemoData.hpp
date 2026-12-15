@@ -20,7 +20,7 @@ inline void prepareDemo(Database& db) {
                                            sys_days{year{2028}/12/6}, 1, 10000, days{365}));
     for (int visit = 0; visit < 2; ++visit) {
         ServiceOrder order(0, owner.getOwnerName(), "Замена масла", camry.getId(),
-                           firstVisit + days{365 * visit}, camry.mileage + 10000 * visit);
+                           firstVisit + days{365 * visit}, camry.getMileage() + 10000 * visit);
         order.addWork(Work(1, "Замена масла", 50));
         order.addMaterial(Material(1, "Моторное масло", 30));
         order.close();

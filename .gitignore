@@ -8,8 +8,8 @@ CMakeLists.txt.user*
 .vscode/
 
 # Local reference photos, not used by garage.qrc
-/ui/assets/camry.jpg
-/ui/assets/civic.jpg
+/src/ui/assets/camry.jpg
+/src/ui/assets/civic.jpg
 
 # Local SQLite databases and journals
 *.db

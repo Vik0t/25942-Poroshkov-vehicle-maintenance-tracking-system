@@ -1,11 +1,14 @@
 #include "Database.hpp"
+
 #include <sqlite3.h>
 #include <stdexcept>
-#include "Owner.hpp"
-#include "Car.hpp"
 #include <utility>
 
 namespace {
+bool isBlank(const std::string& value) {
+    return value.find_first_not_of(" \t\r\n") == std::string::npos;
+}
+
 class Statement {
     sqlite3* db;
     sqlite3_stmt* statement = nullptr;
@@ -30,6 +33,12 @@ public:
         check(sqlite3_bind_text(statement, index, value.c_str(), -1, SQLITE_TRANSIENT));
     }
 
+    void execute() {
+        if (sqlite3_step(statement) != SQLITE_DONE) {
+            throw std::runtime_error(sqlite3_errmsg(db));
+        }
+    }
+
     bool next() {
         const int result = sqlite3_step(statement);
         if (result == SQLITE_ROW) return true;
@@ -43,6 +52,16 @@ public:
         return reinterpret_cast<const char*>(sqlite3_column_text(statement, column));
     }
 };
+
+int lastInsertId(sqlite3* db) {
+    const auto id = sqlite3_last_insert_rowid(db);
+    if (!std::in_range<int>(id)) throw std::overflow_error("ID is out of range");
+    return static_cast<int>(id);
+}
+
+Owner readOwner(const Statement& row) {
+    return Owner(row.number(0), row.text(1), row.text(2), row.text(3));
+}
 
 MaintenancePlan readPlan(const Statement& row) {
     const std::chrono::sys_days dueDate{std::chrono::days{row.number(3)}};
@@ -118,7 +137,6 @@ void Database::CreateTables() {
             PRIMARY KEY (orderId, lineNo)
         );
 
-
         CREATE TABLE IF NOT EXISTS MaintenancePlans (
             carId INTEGER NOT NULL REFERENCES Cars(id),
             workId INTEGER NOT NULL,
@@ -178,7 +196,7 @@ std::vector<CatalogItem> Database::findCatalog(CatalogKind kind) const {
 }
 
 int Database::addCatalogItem(CatalogKind kind, const std::string& name, int defaultCost) {
-    if (name.find_first_not_of(" \t\r\n") == std::string::npos) {
+    if (isBlank(name)) {
         throw std::invalid_argument("Введите название");
     }
     const char* sql = kind == CatalogKind::Work
@@ -187,105 +205,65 @@ int Database::addCatalogItem(CatalogKind kind, const std::string& name, int defa
     Statement insert(connection, sql);
     insert.bind(1, name);
     insert.bind(2, defaultCost);
-    insert.next();
-    const auto id = sqlite3_last_insert_rowid(connection);
-    if (!std::in_range<int>(id)) throw std::overflow_error("Catalog ID is out of range");
-    return static_cast<int>(id);
+    insert.execute();
+    return lastInsertId(connection);
 }
 
 int Database::addOwner(const Owner& owner) {
-    sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO Owners (id, name, address, phone) VALUES (NULLIF(?, 0), ?, ?, ?);";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, owner.getOwnerId());
-    sqlite3_bind_text(stmt, 2, owner.getOwnerName().c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 3, owner.ownerAddress.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 4, owner.ownerPhone.c_str(), -1, SQLITE_TRANSIENT);
-
-    if (sqlite3_step(stmt) != SQLITE_DONE) {
-        sqlite3_finalize(stmt);
-        throw std::runtime_error("Failed to execute statement");
-    }
-
-    sqlite3_finalize(stmt);
-    const auto id = sqlite3_last_insert_rowid(connection);
-    if (!std::in_range<int>(id)) {
-        throw std::overflow_error("Owner ID is out of range");
-    }
-    return static_cast<int>(id);
+    Statement insert(connection, R"sql(
+        INSERT INTO Owners (id, name, address, phone) VALUES (NULLIF(?, 0), ?, ?, ?)
+    )sql");
+    insert.bind(1, owner.getOwnerId());
+    insert.bind(2, owner.getOwnerName());
+    insert.bind(3, owner.getOwnerAddress());
+    insert.bind(4, owner.getOwnerPhone());
+    insert.execute();
+    return lastInsertId(connection);
 }
 
 void Database::updateOwner(const Owner& owner) {
-    if (owner.getOwnerName().find_first_not_of(" \t\r\n") == std::string::npos) {
+    if (isBlank(owner.getOwnerName())) {
         throw std::runtime_error("Укажите имя владельца");
     }
     Statement update(connection, "UPDATE Owners SET name = ?, address = ?, phone = ? WHERE id = ?");
     update.bind(1, owner.getOwnerName());
-    update.bind(2, owner.ownerAddress);
-    update.bind(3, owner.ownerPhone);
+    update.bind(2, owner.getOwnerAddress());
+    update.bind(3, owner.getOwnerPhone());
     update.bind(4, owner.getOwnerId());
-    update.next();
+    update.execute();
     if (sqlite3_changes(connection) == 0) throw std::runtime_error("Владелец не найден");
 }
 
 std::optional<Owner> Database::findOwnerById(int ownerId) const {
-    sqlite3_stmt* stmt;
-    const char* sql = "SELECT id, name, COALESCE(address, ''), COALESCE(phone, '') FROM Owners WHERE id = ?;";
+    Statement query(connection, R"sql(
+        SELECT id, name, COALESCE(address, ''), COALESCE(phone, '') FROM Owners WHERE id = ?
+    )sql");
+    query.bind(1, ownerId);
+    if (!query.next()) return std::nullopt;
+    return readOwner(query);
+}
 
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, ownerId);
-
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
-        int id = sqlite3_column_int(stmt, 0);
-        std::string name(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
-        std::string address(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)));
-        std::string phone(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3)));
-
-        sqlite3_finalize(stmt);
-        return Owner(id, name, address, phone);
-    } else {
-        if (sqlite3_finalize(stmt) != SQLITE_OK) {
-            throw std::runtime_error("Failed to finalize statement");
-        }
-        return std::nullopt;
-    }
+std::vector<Owner> Database::findAllOwners() const {
+    Statement query(connection, R"sql(
+        SELECT id, name, COALESCE(address, ''), COALESCE(phone, '') FROM Owners ORDER BY name, id
+    )sql");
+    std::vector<Owner> owners;
+    while (query.next()) owners.push_back(readOwner(query));
+    return owners;
 }
 
 std::vector<Car> Database::findCarsByOwner(int ownerId) const {
-    sqlite3_stmt* stmt;
-    const char* sql = "SELECT id, ownerId, plateNumber, brand, model, year, mileage, price FROM Cars WHERE ownerId = ?;";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, ownerId);
+    Statement query(connection, R"sql(
+        SELECT id, ownerId, plateNumber, brand, model, year, mileage, price
+        FROM Cars WHERE ownerId = ?
+    )sql");
+    query.bind(1, ownerId);
 
     std::vector<Car> cars;
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        int id = sqlite3_column_int(stmt, 0);
-        int ownerId = sqlite3_column_int(stmt, 1);
-        std::string plateNumber(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)));
-        std::string brand(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3)));
-        std::string model(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4)));
-        int year = sqlite3_column_int(stmt, 5);
-        int mileage = sqlite3_column_int(stmt, 6);
-        int price = sqlite3_column_int(stmt, 7);
-
-        cars.emplace_back(id, ownerId, plateNumber, brand, model, year, mileage, price);
+    while (query.next()) {
+        cars.emplace_back(query.number(0), query.number(1), query.text(2), query.text(3),
+                          query.text(4), query.number(5), query.number(6), query.number(7));
     }
-
-    if (sqlite3_finalize(stmt) != SQLITE_OK) {
-        throw std::runtime_error("Failed to finalize statement");
-    }
-
     return cars;
 }
 
@@ -318,178 +296,111 @@ std::vector<ScheduledService> Database::findAllServices() const {
 }
 
 int Database::addCar(const Car& car) {
-    sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO Cars (id, ownerId, plateNumber, brand, model, year, mileage, price) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?);";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, car.getId());
-    sqlite3_bind_int(stmt, 2, car.getOwnerId());
-    sqlite3_bind_text(stmt, 3, car.getPlateNumber().c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 4, car.vehicleBrand.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 5, car.model.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 6, car.year);
-    sqlite3_bind_int(stmt, 7, car.mileage);
-    sqlite3_bind_int(stmt, 8, car.price);
-
-    if (sqlite3_step(stmt) != SQLITE_DONE) {
-        sqlite3_finalize(stmt);
-        throw std::runtime_error("Failed to execute statement");
-    }
-
-    sqlite3_finalize(stmt);
-    const auto id = sqlite3_last_insert_rowid(connection);
-    if (!std::in_range<int>(id)) {
-        throw std::overflow_error("Car ID is out of range");
-    }
-    return static_cast<int>(id);
+    Statement insert(connection, R"sql(
+        INSERT INTO Cars (id, ownerId, plateNumber, brand, model, year, mileage, price)
+        VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?)
+    )sql");
+    insert.bind(1, car.getId());
+    insert.bind(2, car.getOwnerId());
+    insert.bind(3, car.getPlateNumber());
+    insert.bind(4, car.getBrand());
+    insert.bind(5, car.getModel());
+    insert.bind(6, car.getYear());
+    insert.bind(7, car.getMileage());
+    insert.bind(8, car.getPrice());
+    insert.execute();
+    return lastInsertId(connection);
 }
 
 void Database::updateCar(const Car& car) {
-    for (const auto* field : {&car.plateNumber, &car.vehicleBrand, &car.model}) {
-        if (field->find_first_not_of(" \t\r\n") == std::string::npos) {
-            throw std::runtime_error("Укажите госномер, марку и модель");
-        }
+    if (isBlank(car.getPlateNumber()) || isBlank(car.getBrand()) || isBlank(car.getModel())) {
+        throw std::runtime_error("Укажите госномер, марку и модель");
     }
-    if (car.mileage < 0 || car.price < 0 || car.year < 1 || car.year > 9999) {
+    if (car.getMileage() < 0 || car.getPrice() < 0 || car.getYear() < 1 || car.getYear() > 9999) {
         throw std::runtime_error("Проверьте год выпуска, пробег и цену");
     }
-    // Keep the car ID and check the odometer in the same statement as the edit.
     Statement update(connection, R"sql(
-        UPDATE Cars SET ownerId = ?, plateNumber = ?, brand = ?, model = ?,
-                        year = ?, mileage = ?, price = ?
-        WHERE id = ? AND mileage <= ?
+        UPDATE Cars SET ownerId = ?1, plateNumber = ?2, brand = ?3, model = ?4,
+                        year = ?5, mileage = ?6, price = ?7
+        WHERE id = ?8 AND mileage <= ?6
     )sql");
     update.bind(1, car.getOwnerId());
     update.bind(2, car.getPlateNumber());
-    update.bind(3, car.vehicleBrand);
-    update.bind(4, car.model);
-    update.bind(5, car.year);
-    update.bind(6, car.mileage);
-    update.bind(7, car.price);
+    update.bind(3, car.getBrand());
+    update.bind(4, car.getModel());
+    update.bind(5, car.getYear());
+    update.bind(6, car.getMileage());
+    update.bind(7, car.getPrice());
     update.bind(8, car.getId());
-    update.bind(9, car.mileage);
-    update.next();
+    update.execute();
+    if (sqlite3_changes(connection) == 0) {
+        throw std::runtime_error("Машина не найдена или новый пробег меньше текущего");
+    }
+}
+
+void Database::updateCarMileage(int carId, int newMileage) {
+    Statement update(connection, "UPDATE Cars SET mileage = ?1 WHERE id = ?2 AND mileage <= ?1");
+    update.bind(1, newMileage);
+    update.bind(2, carId);
+    update.execute();
     if (sqlite3_changes(connection) == 0) {
         throw std::runtime_error("Машина не найдена или новый пробег меньше текущего");
     }
 }
 
 bool Database::carExists(int carId) const {
-    sqlite3_stmt* stmt = nullptr;
-    const char* sql = "SELECT 1 FROM Cars WHERE id = ?;";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error(sqlite3_errmsg(connection));
-    }
-
-    int result = sqlite3_bind_int(stmt, 1, carId);
-    if (result == SQLITE_OK) {
-        result = sqlite3_step(stmt);
-    }
-    sqlite3_finalize(stmt);
-
-    if (result == SQLITE_ROW) {
-        return true;
-    }
-    if (result == SQLITE_DONE) {
-        return false;
-    }
-    throw std::runtime_error(sqlite3_errstr(result));
+    Statement query(connection, "SELECT 1 FROM Cars WHERE id = ?");
+    query.bind(1, carId);
+    return query.next();
 }
 
 bool Database::serviceOrderExists(int orderId) const {
-    sqlite3_stmt* stmt = nullptr;
-    const char* sql = "SELECT 1 FROM ServiceOrders WHERE id = ?";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error(sqlite3_errmsg(connection));
-    }
-
-    int result = sqlite3_bind_int(stmt, 1, orderId);
-    if (result == SQLITE_OK) {
-        result = sqlite3_step(stmt);
-    }
-    sqlite3_finalize(stmt);
-
-    if (result == SQLITE_ROW) {
-        return true;
-    }
-    if (result == SQLITE_DONE) {
-        return false;
-    }
-    throw std::runtime_error(sqlite3_errstr(result));
+    Statement query(connection, "SELECT 1 FROM ServiceOrders WHERE id = ?");
+    query.bind(1, orderId);
+    return query.next();
 }
 
-
-void Database::insertOrderHeader(const ServiceOrder& order) {
-    sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO ServiceOrders (id, carId, customerName, serviceType, visitedDay, mileageAtVisit, isClosed) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?);";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, order.getOrderId());
-    sqlite3_bind_int(stmt, 2, order.getCarId());
-    sqlite3_bind_text(stmt, 3, order.getCustomerName().c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 4, order.getServiceType().c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 5, static_cast<int>(order.getVisitedDate().time_since_epoch().count()));
-    sqlite3_bind_int(stmt, 6, order.getMileageAtVisit());
-    sqlite3_bind_int(stmt, 7, order.getStatus());
-
-    if (sqlite3_step(stmt) != SQLITE_DONE) {
-        sqlite3_finalize(stmt);
-        throw std::runtime_error("Failed to execute statement");
-    }
-
-    sqlite3_finalize(stmt);
+int Database::insertOrderHeader(const ServiceOrder& order) {
+    Statement insert(connection, R"sql(
+        INSERT INTO ServiceOrders
+            (id, carId, customerName, serviceType, visitedDay, mileageAtVisit, isClosed)
+        VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?)
+    )sql");
+    insert.bind(1, order.getOrderId());
+    insert.bind(2, order.getCarId());
+    insert.bind(3, order.getCustomerName());
+    insert.bind(4, order.getServiceType());
+    insert.bind(5, static_cast<int>(order.getVisitedDate().time_since_epoch().count()));
+    insert.bind(6, order.getMileageAtVisit());
+    insert.bind(7, order.isClosed());
+    insert.execute();
+    return lastInsertId(connection);
 }
 
 void Database::insertOrderWork(int orderId, int lineNo, const Work& work) {
-    sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO OrderWorks (orderId, lineNo, workId, workDescription, workCost) VALUES (?, ?, ?, ?, ?);";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, orderId);
-    sqlite3_bind_int(stmt, 2, lineNo);
-    sqlite3_bind_int(stmt, 3, work.getWorkId());
-    sqlite3_bind_text(stmt, 4, work.workDescription.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 5, work.workCost);
-
-    if (sqlite3_step(stmt) != SQLITE_DONE) {
-        sqlite3_finalize(stmt);
-        throw std::runtime_error("Failed to execute statement");
-    }
-
-    sqlite3_finalize(stmt);
+    Statement insert(connection, R"sql(
+        INSERT INTO OrderWorks (orderId, lineNo, workId, workDescription, workCost)
+        VALUES (?, ?, ?, ?, ?)
+    )sql");
+    insert.bind(1, orderId);
+    insert.bind(2, lineNo);
+    insert.bind(3, work.getWorkId());
+    insert.bind(4, work.getDescription());
+    insert.bind(5, work.getCost());
+    insert.execute();
 }
 
 void Database::insertOrderMaterial(int orderId, int lineNo, const Material& material) {
-    sqlite3_stmt* stmt;
-    const char* sql = "INSERT INTO OrderMaterials (orderId, lineNo, materialId, materialName, materialCost) VALUES (?, ?, ?, ?, ?);";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, orderId);
-    sqlite3_bind_int(stmt, 2, lineNo);
-    sqlite3_bind_int(stmt, 3, material.getMaterialId());
-    sqlite3_bind_text(stmt, 4, material.materialName.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 5, material.materialCost);
-
-    if (sqlite3_step(stmt) != SQLITE_DONE) {
-        sqlite3_finalize(stmt);
-        throw std::runtime_error("Failed to execute statement");
-    }
-
-    sqlite3_finalize(stmt);
+    Statement insert(connection, R"sql(
+        INSERT INTO OrderMaterials (orderId, lineNo, materialId, materialName, materialCost)
+        VALUES (?, ?, ?, ?, ?)
+    )sql");
+    insert.bind(1, orderId);
+    insert.bind(2, lineNo);
+    insert.bind(3, material.getMaterialId());
+    insert.bind(4, material.getName());
+    insert.bind(5, material.getCost());
+    insert.execute();
 }
 
 bool Database::isLatestForWork(int carId, int workId, int orderId) const {
@@ -510,7 +421,7 @@ void Database::updateAfterVisit(const ServiceOrder& order, int savedId) {
     Statement mileage(connection, "UPDATE Cars SET mileage = MAX(mileage, ?) WHERE id = ?");
     mileage.bind(1, order.getMileageAtVisit());
     mileage.bind(2, order.getCarId());
-    mileage.next();
+    mileage.execute();
 
     // A backdated entry must preserve a mechanic's manual adjustment of the next service.
     for (auto& plan : findMaintenancePlansByCar(order.getCarId())) {
@@ -528,12 +439,7 @@ void Database::saveServiceOrder(const ServiceOrder& order) {
     }
 
     try {
-        insertOrderHeader(order);
-        const auto rowId = sqlite3_last_insert_rowid(connection);
-        if (!std::in_range<int>(rowId)) {
-            throw std::overflow_error("Service order ID is out of range");
-        }
-        const int savedId = static_cast<int>(rowId);
+        const int savedId = insertOrderHeader(order);
         int workLine = 1;
         for (const Work& work : order.getWorks()) {
             insertOrderWork(savedId, workLine++, work);
@@ -544,7 +450,7 @@ void Database::saveServiceOrder(const ServiceOrder& order) {
             insertOrderMaterial(savedId, materialLine++, material);
         }
 
-        if (order.getStatus() == 1) {
+        if (order.isClosed()) {
             updateAfterVisit(order, savedId);
         }
 
@@ -597,89 +503,23 @@ void Database::loadOrderMaterials(ServiceOrder& order) const {
 }
 
 void Database::saveMaintenancePlan(const MaintenancePlan& plan) {
-    sqlite3_stmt* stmt;
-
-    const char* sql = R"sql(
-    INSERT INTO MaintenancePlans
-        (carId, workId, serviceType, dueMileage, dueDay, mileageInterval, timeIntervalDays)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (carId, workId) DO UPDATE SET
-        serviceType      = excluded.serviceType,
-        dueMileage       = excluded.dueMileage,
-        dueDay           = excluded.dueDay,
-        mileageInterval  = excluded.mileageInterval,
-        timeIntervalDays = excluded.timeIntervalDays;
-    )sql";
-
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-    sqlite3_bind_int(stmt, 1, plan.getCarId());
-    sqlite3_bind_int(stmt, 2, plan.getWorkId());
-    sqlite3_bind_text(stmt, 3, plan.getServiceType().c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 4, plan.getDueMileage());
-    sqlite3_bind_int(stmt, 5, static_cast<int>(plan.getDueDate().time_since_epoch().count()));
-    sqlite3_bind_int(stmt, 6, plan.getMileageInterval());
-    sqlite3_bind_int(stmt, 7, static_cast<int>(plan.getTimeInterval().count()));
-
-    if (sqlite3_step(stmt) != SQLITE_DONE) {
-        sqlite3_finalize(stmt);
-        throw std::runtime_error("Failed to execute statement");
-    }
-
-    sqlite3_finalize(stmt);
-}
-
-std::vector<Owner> Database::findAllOwners() const {
-    sqlite3_stmt* stmt;
-    const char* sql = "SELECT id, name, COALESCE(address, ''), COALESCE(phone, '') FROM Owners ORDER BY name, id;";
-
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error("Failed to prepare statement");
-    }
-
-   
-    std::vector<Owner> owners;
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        int id = sqlite3_column_int(stmt, 0);
-        std::string name(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1)));
-        std::string adress(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2)));
-        std::string phone(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3)));
-
-        owners.emplace_back(id, name, adress, phone);
-    }
-
-    if (sqlite3_finalize(stmt) != SQLITE_OK) {
-        throw std::runtime_error("Failed to finalize statement");
-    }
-
-    return owners;
-}
-
-void Database::updateCarMileage(int carId, int newMileage) {
-    const char* sql =
-        "UPDATE Cars SET mileage = ?1 WHERE id = ?2 AND mileage <= ?1";
-
-    sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(connection, sql, -1, &stmt, nullptr) != SQLITE_OK) {
-        throw std::runtime_error(sqlite3_errmsg(connection));
-    }
-
-    int result = sqlite3_bind_int(stmt, 1, newMileage);
-    if (result == SQLITE_OK) {
-        result = sqlite3_bind_int(stmt, 2, carId);
-    }
-    if (result == SQLITE_OK) {
-        result = sqlite3_step(stmt);
-    }
-    sqlite3_finalize(stmt);
-
-    if (result != SQLITE_DONE) {
-        throw std::runtime_error(sqlite3_errstr(result));
-    }
-    if (sqlite3_changes(connection) == 0) {
-        throw std::runtime_error("Машина не найдена или новый пробег меньше текущего");
-    }
+    Statement save(connection, R"sql(
+        INSERT INTO MaintenancePlans
+            (carId, workId, serviceType, dueMileage, dueDay, mileageInterval, timeIntervalDays)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (carId, workId) DO UPDATE SET
+            serviceType      = excluded.serviceType,
+            dueMileage       = excluded.dueMileage,
+            dueDay           = excluded.dueDay,
+            mileageInterval  = excluded.mileageInterval,
+            timeIntervalDays = excluded.timeIntervalDays
+    )sql");
+    save.bind(1, plan.getCarId());
+    save.bind(2, plan.getWorkId());
+    save.bind(3, plan.getServiceType());
+    save.bind(4, plan.getDueMileage());
+    save.bind(5, static_cast<int>(plan.getDueDate().time_since_epoch().count()));
+    save.bind(6, plan.getMileageInterval());
+    save.bind(7, static_cast<int>(plan.getTimeInterval().count()));
+    save.execute();
 }

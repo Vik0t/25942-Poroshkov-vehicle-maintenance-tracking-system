@@ -155,14 +155,14 @@ void showHistory(QVBoxLayout* page, const std::vector<ServiceOrder>& history) {
         qint64 total = 0;
         layout->addWidget(label("Работы", "eyebrow"));
         for (const auto& work : order.getWorks()) {
-            detailRow(layout, QString::fromStdString(work.workDescription), QString::number(work.workCost));
-            total += work.workCost;
+            detailRow(layout, QString::fromStdString(work.getDescription()), QString::number(work.getCost()));
+            total += work.getCost();
         }
         if (!order.getMaterials().empty()) {
             layout->addWidget(label("Расходники", "eyebrow"));
             for (const auto& material : order.getMaterials()) {
-                detailRow(layout, QString::fromStdString(material.materialName), QString::number(material.materialCost));
-                total += material.materialCost;
+                detailRow(layout, QString::fromStdString(material.getName()), QString::number(material.getCost()));
+                total += material.getCost();
             }
         }
         detailRow(layout, "Итого", QString::number(total));
@@ -323,8 +323,8 @@ void GarageWindow::reloadOwners(int selectedId, int carId) {
         for (const auto& owner : list) {
             const QString name = QString::fromStdString(owner.getOwnerName());
             QStringList details{name};
-            if (!owner.ownerPhone.empty()) details << QString::fromStdString(owner.ownerPhone);
-            if (!owner.ownerAddress.empty()) details << QString::fromStdString(owner.ownerAddress);
+            if (!owner.getOwnerPhone().empty()) details << QString::fromStdString(owner.getOwnerPhone());
+            if (!owner.getOwnerAddress().empty()) details << QString::fromStdString(owner.getOwnerAddress());
             owners.addItem(name, owner.getOwnerId());
             owners.setItemData(owners.count() - 1, details.join('\n'), Qt::ToolTipRole);
         }
@@ -351,8 +351,8 @@ void GarageWindow::reloadCars(int selectId) {
                 QMessageBox::warning(this, "Не удалось загрузить машины", QString::fromUtf8(e.what()));
             }
             for (const Car& car : ownerCars) {
-                const QString title = QString::fromStdString(car.vehicleBrand + " " + car.model);
-                cars.addItem(title + " · " + QString::fromStdString(car.plateNumber), car.getId());
+                const QString title = QString::fromStdString(car.getBrand() + " " + car.getModel());
+                cars.addItem(title + " · " + QString::fromStdString(car.getPlateNumber()), car.getId());
                 cars.setItemData(cars.count() - 1, cars.itemText(cars.count() - 1), Qt::ToolTipRole);
             }
         }
@@ -368,8 +368,8 @@ void GarageWindow::refreshCard() {
     editOwnerButton.setEnabled(owners.currentIndex() >= 0);
     editCarButton.setEnabled(car != nullptr);
     for (auto* button : {&orderButton, &mileageButton, &planButton}) button->setEnabled(car != nullptr);
-    make = car ? QString::fromStdString(car->vehicleBrand).toUpper() : QString();
-    model = car ? QString::fromStdString(car->model).toUpper() : QStringLiteral("ГАРАЖ");
+    make = car ? QString::fromStdString(car->getBrand()).toUpper() : QString();
+    model = car ? QString::fromStdString(car->getModel()).toUpper() : QStringLiteral("ГАРАЖ");
     const auto art = car ? artworkFor(make, model) : GarageArtwork{};
     if (vehicleResource != art.resource) {
         vehicleResource = art.resource;
@@ -383,7 +383,7 @@ void GarageWindow::refreshCard() {
     }
     vehicleCaption.setText(art.caption);
     vehicleCaption.setVisible(!art.caption.isEmpty());
-    odometer.setText(car ? distanceText(car->mileage) : "—");
+    odometer.setText(car ? distanceText(car->getMileage()) : "—");
     lastVisitButton.hide();
     auto* planLayout = replacePage(plansPage);
     auto* historyLayout = replacePage(historyPage);
@@ -392,7 +392,7 @@ void GarageWindow::refreshCard() {
     if (car) {
         try {
             const auto history = db.findServiceHistory(car->getId());
-            showPlans(planLayout, db.findMaintenancePlansByCar(car->getId()), car->mileage);
+            showPlans(planLayout, db.findMaintenancePlansByCar(car->getId()), car->getMileage());
             showHistory(historyLayout, history);
             if (!history.empty()) {
                 const auto& latest = history.back();

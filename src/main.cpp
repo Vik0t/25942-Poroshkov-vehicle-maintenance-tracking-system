@@ -9,7 +9,7 @@ int main() {
 
     const auto ownerCars = db.findCarsByOwner(1);
     for (const Car& car : ownerCars) {
-        std::cout << car.vehicleBrand << " " << car.model << '\n';
+        std::cout << car.getBrand() << " " << car.getModel() << '\n';
 
         std::vector<ServiceOrder> history = db.findServiceHistory(car.getId());
         std::vector<MaintenancePlan> plans = db.findMaintenancePlansByCar(car.getId());
