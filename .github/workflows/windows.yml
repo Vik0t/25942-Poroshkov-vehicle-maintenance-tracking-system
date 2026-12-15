@@ -1,0 +1,41 @@
+name: Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - CMakeLists.txt
+      - 'cmake/**'
+      - 'src/**'
+      - 'tests/**'
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - run: cmake --build build --config Release --parallel 4
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Open the demo window
+        run: |
+          $app = Start-Process .\build\Release\car_gui.exe -ArgumentList '--demo' -PassThru
+          try {
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "car_gui exited with code $($app.ExitCode)" }
+              if ($app.MainWindowTitle -like '*СТО*' -and (Test-Path demo.db)) { return }
+            }
+            throw "The demo window did not open"
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
