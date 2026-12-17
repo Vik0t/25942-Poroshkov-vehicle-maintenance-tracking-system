@@ -10,7 +10,7 @@
 
 В Visual Studio Installer для **Visual Studio 2022** выберите «Разработка классических приложений на C++». Понадобятся MSVC v143, Windows SDK и [средства CMake для C++](https://learn.microsoft.com/ru-ru/cpp/build/cmake-projects-in-visual-studio?view=msvc-170).
 
-Откройте **Developer PowerShell for VS 2022** и перейдите в папку с `CMakeLists.txt`. При первой сборке CMake скачает Qt 6.8.3 и SQLite 3.50.4 в `build/_deps`, поэтому понадобится интернет.
+Откройте **Developer PowerShell for VS 2022** и перейдите в папку с `CMakeLists.txt`. При первой сборке CMake скачает Qt 6.8.3 и SQLite 3.50.4 в `build/_deps`.
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -30,7 +30,7 @@ cmake --build build --parallel 4
 ./build/car_gui --demo
 ```
 
-## Проверка на примере Honda Civic
+## Демо-сценарий
 
 С ключом `--demo` программа открывает `demo.db`, без него — `service.db`. Оба файла создаются в папке, из которой запущена программа.
 

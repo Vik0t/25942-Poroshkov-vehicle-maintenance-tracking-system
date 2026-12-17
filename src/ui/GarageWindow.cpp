@@ -255,11 +255,7 @@ GarageWindow::GarageWindow(Database& database) : db(database) {
 
     auto* middle = new QHBoxLayout;
     middle->setContentsMargins(22, 12, 22, 12);
-    auto* pictureColumn = new QVBoxLayout;
-    pictureColumn->addStretch();
-    vehicleCaption.setObjectName("vehicleCaption");
-    pictureColumn->addWidget(&vehicleCaption, 0, Qt::AlignLeft);
-    middle->addLayout(pictureColumn, 1);
+    middle->addStretch(1);
     auto* planTab = new QWidget;
     planTab->setObjectName("planTab");
     auto* planLayout = new QVBoxLayout(planTab);
@@ -370,20 +366,18 @@ void GarageWindow::refreshCard() {
     for (auto* button : {&orderButton, &mileageButton, &planButton}) button->setEnabled(car != nullptr);
     make = car ? QString::fromStdString(car->getBrand()).toUpper() : QString();
     model = car ? QString::fromStdString(car->getModel()).toUpper() : QStringLiteral("ГАРАЖ");
-    const auto art = car ? artworkFor(make, model) : GarageArtwork{};
-    if (vehicleResource != art.resource) {
-        vehicleResource = art.resource;
+    const QString resource = car ? artworkFor(make, model) : QString();
+    if (vehicleResource != resource) {
+        vehicleResource = resource;
         scene = emptyGarage;
-        if (!art.resource.isEmpty()) {
-            const QPixmap parkedCar(art.resource);
+        if (!resource.isEmpty()) {
+            const QPixmap parkedCar(resource);
             QPainter painter(&scene);
             painter.setRenderHint(QPainter::SmoothPixmapTransform);
             painter.drawPixmap(scene.rect(), parkedCar);
         }
     }
-    vehicleCaption.setText(art.caption);
-    vehicleCaption.setVisible(!art.caption.isEmpty());
-    odometer.setText(car ? distanceText(car->getMileage()) : "—");
+    odometer.setText(car ? distanceText(car->getMileage()) : "-");
     lastVisitButton.hide();
     auto* planLayout = replacePage(plansPage);
     auto* historyLayout = replacePage(historyPage);
@@ -490,7 +484,7 @@ void GarageWindow::showSchedule() {
     }
     layout.addWidget(&table);
     auto* actions = new QHBoxLayout;
-    const QString legend = "Скоро — осталось до 500 км или 14 дней";
+    const QString legend = "Скоро - осталось до 500 км или 14 дней";
     auto* hint = label(legend, "detailKey");
     actions->addWidget(hint, 1);
     QPushButton open("Открыть карточку");

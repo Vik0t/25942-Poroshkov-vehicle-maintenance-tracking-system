@@ -233,7 +233,7 @@ void GarageWindow::carDialog(bool editing) {
     int id = editing ? car->getId() : 0;
     const int oldOwnerId = owners.currentData().toInt();
     QDialog dialog(this);
-    dialog.setWindowTitle(editing ? "Изменить автомобиль" : "Новая машина — " + owners.currentText());
+    dialog.setWindowTitle(editing ? "Изменить автомобиль" : "Новая машина - " + owners.currentText());
     QFormLayout form(&dialog);
     setupForm(form, 465);
     QLineEdit plate, brand, modelField;
@@ -351,7 +351,7 @@ void GarageWindow::editPlan() {
     const auto* car = currentCar();
     if (!car) return;
     QDialog dialog(this);
-    dialog.setWindowTitle("План ТО — " + cars.currentText());
+    dialog.setWindowTitle("План ТО - " + cars.currentText());
     QFormLayout form(&dialog);
     setupForm(form, 505);
     GarageComboBox work;
@@ -413,7 +413,7 @@ void GarageWindow::createOrder() {
     if (!car) return;
     const int id = car->getId();
     QDialog dialog(this);
-    dialog.setWindowTitle("Новый наряд — " + cars.currentText());
+    dialog.setWindowTitle("Новый наряд - " + cars.currentText());
     QFormLayout form(&dialog);
     setupForm(form, 540);
     form.setVerticalSpacing(dialog.screen()->availableGeometry().height() < 540 ? 2 : 5);
@@ -460,13 +460,13 @@ void GarageWindow::createOrder() {
     updateTotal();
     connect(&addWork, &QPushButton::clicked, &dialog, [&] {
         works.emplace_back(work.currentData().toInt(), work.currentText().toStdString(), workCost.value());
-        workList.addItem(QString("%1 — %2").arg(work.currentText()).arg(workCost.value()));
+        workList.addItem(QString("%1 - %2").arg(work.currentText()).arg(workCost.value()));
         workList.setCurrentRow(workList.count() - 1);
         workList.currentItem()->setToolTip(workList.currentItem()->text());
     });
     connect(&addMaterial, &QPushButton::clicked, &dialog, [&] {
         materials.emplace_back(material.currentData().toInt(), material.currentText().toStdString(), materialCost.value());
-        materialList.addItem(QString("%1 — %2").arg(material.currentText()).arg(materialCost.value()));
+        materialList.addItem(QString("%1 - %2").arg(material.currentText()).arg(materialCost.value()));
         materialList.setCurrentRow(materialList.count() - 1);
         materialList.currentItem()->setToolTip(materialList.currentItem()->text());
     });

@@ -1,4 +1,3 @@
-# Prebuilt Qt 6.8.3 for Visual Studio 2022 x64.
 set(qt_repo "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_683/qt6_683")
 set(qt_build "6.8.3-0-202503201308")
 set(qt_platform "Windows-Windows_11_23H2-MSVC2022-Windows-Windows_11_23H2-X86_64.7z")

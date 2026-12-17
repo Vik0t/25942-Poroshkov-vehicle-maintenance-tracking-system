@@ -14,7 +14,6 @@ endif()
 if(TARGET SQLite3::SQLite3)
     set(sqlite_target SQLite3::SQLite3)
 elseif(TARGET SQLite::SQLite3)
-    # CMake before 4.3 used a different name for the imported target.
     set(sqlite_target SQLite::SQLite3)
 else()
     FetchContent_Declare(sqlite

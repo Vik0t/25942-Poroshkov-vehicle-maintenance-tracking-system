@@ -61,7 +61,6 @@ QLabel#remaining { font:italic bold 34px "Exo 2"; color:#eff5d6; }
 QLabel#threshold { font:italic bold 20px "Exo 2"; color:#f1dbc9; }
 QLabel#detailKey { color:#cbc7d0; } QLabel#detailValue, QLabel#visitMeta { font:italic 600 16px "Exo 2"; }
 QPushButton#lastVisit { text-align:left; font-size:14px; background:#292630; color:#dbd8df; }
-QLabel#vehicleCaption { background:rgba(28,25,34,190); color:#d6d7cb; font-size:12px; padding:3px 8px; }
 QDialog, QMessageBox { background:#26232c; }
 QTableWidget { background:#1b1921; alternate-background-color:#222029; border:1px solid #58535f;
     selection-background-color:#485036; selection-color:#f7ffe5; }

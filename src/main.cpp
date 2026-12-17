@@ -24,11 +24,11 @@ int main() {
         }
 
         if (history.empty()) {
-            std::cout << "  Закрытых нарядов пока нет\n";
+            std::cout << "  закрытых нарядов пока нет\n";
         }
 
         for (const ServiceOrder& order : history) {
-            std::cout << "  Наряд №" << order.getOrderId()
+            std::cout << "  наряд №" << order.getOrderId()
                       << " — " << order.getServiceType() << '\n';
         }
     }

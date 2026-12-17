@@ -10,7 +10,6 @@
 #include <QTabWidget>
 #include <QWidget>
 
-// Shorten only the painted label. The dropdown and database keep the full text.
 class GarageComboBox : public QComboBox {
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -33,7 +32,6 @@ private:
     const QPixmap emptyGarage{":/garage/garage.jpg"};
     QPixmap scene = emptyGarage;
     QString vehicleResource;
-    QLabel vehicleCaption;
     QString make, model;
     QLabel odometer;
     QTabWidget sections;
